@@ -103,8 +103,8 @@
     .conflict h4 { color: var(--danger); margin-bottom: 8px; }
     .conflict-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
     .source-reading { min-width: 0; padding: 9px; background: #fff; border: 1px solid #f1d9d6; border-radius: 9px; font-size: 12px; }
-    .source-reading strong, .source-reading time { display: block; }
-    .source-reading time { color: var(--muted); font-size: 11px; }
+    .source-reading strong, .source-reading time, .source-reading span { display: block; }
+    .source-reading time, .source-reading span { color: var(--muted); font-size: 11px; }
     .conflict-meta { margin: 9px 0 0; font-size: 12px; }
     .table-scroll { max-width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; }
     table { width: 100%; min-width: 600px; border-collapse: collapse; font-size: 12px; }
@@ -157,11 +157,13 @@
     <div class="conflict-grid">
       <div class="source-reading">
         <strong>{{ conflict.left.source }} · {{ conflict.left.value }}</strong>
-        <time>{{ conflict.left.observed_at|datetime }}</time>
+        <time>数据时间 {{ conflict.left.observed_at|datetime }}</time>
+        <span>抓取时间 {% if conflict.left.retrieved_at %}{{ conflict.left.retrieved_at|datetime }}{% else %}未记录{% endif %}</span>
       </div>
       <div class="source-reading">
         <strong>{{ conflict.right.source }} · {{ conflict.right.value }}</strong>
-        <time>{{ conflict.right.observed_at|datetime }}</time>
+        <time>数据时间 {{ conflict.right.observed_at|datetime }}</time>
+        <span>抓取时间 {% if conflict.right.retrieved_at %}{{ conflict.right.retrieved_at|datetime }}{% else %}未记录{% endif %}</span>
       </div>
     </div>
     <p class="conflict-meta"><b>可能原因：</b>{{ conflict.likely_cause }}</p>
@@ -188,7 +190,7 @@
     {% for item in items %}
     <div class="source-item">
       <b>{{ item.source }}</b> · {{ item.claim }}：{{ item.value }}
-      <div class="source-meta"><time>{{ item.observed_at|datetime }}</time> · 后端 {{ item.backend }} · {{ freshness(item.observed_at, report.generated_at) }}</div>
+      <div class="source-meta"><time>数据时间 {{ item.observed_at|datetime }}</time> · 抓取时间 {% if item.retrieved_at %}{{ item.retrieved_at|datetime }}{% else %}未记录{% endif %} · 后端 {{ item.backend }} · {{ freshness(item.observed_at, report.generated_at) }}</div>
       {% set source_url = safe_url(item.url) %}
       {% if source_url %}<a class="source-url" href="{{ source_url }}" rel="noreferrer noopener">{{ source_url }}</a>{% elif item.url %}<span class="source-meta">来源 URL 因安全策略已隐藏</span>{% endif %}
     </div>
@@ -222,6 +224,20 @@
       <span class="badge badge-light">市场数据 {{ report.market.generated_at|datetime }}</span>
       <span class="badge badge-good">{{ freshness(report.market.generated_at, report.generated_at) }}</span>
     </div>
+
+    {% if report.market_closed %}
+    <section class="card warn" aria-labelledby="closure-title">
+      <h2 id="closure-title">休市提示</h2>
+      <p>{{ report.closure_reason or "市场休市；本报告仅保留可验证的宏观、事件与监控信息。" }}</p>
+    </section>
+    {% endif %}
+
+    {% if report.major_risks %}
+    <section class="card danger" aria-labelledby="major-risks-title">
+      <h2 id="major-risks-title">重大风险</h2>
+      <ul>{% for item in report.major_risks %}<li>{{ item }}</li>{% endfor %}</ul>
+    </section>
+    {% endif %}
 
     {% if report.degraded_sources %}
     <section class="card warn" aria-labelledby="degraded-title">
@@ -318,6 +334,10 @@
           <div class="detail-list"><h4>核心驱动</h4><ul>{% for item in stock.core_drivers %}<li>{{ item }}</li>{% else %}<li>暂无已验证驱动。</li>{% endfor %}</ul></div>
           <div class="detail-list"><h4>扣分原因</h4><ul>{% for item in stock.deduction_reasons %}<li>{{ item }}</li>{% else %}<li>暂无明确扣分项。</li>{% endfor %}</ul></div>
         </div>
+        <h4>三周期观察</h4>
+        <div class="horizon-grid">
+          {% for horizon in stock.horizons %}{{ horizon_card(horizon) }}{% endfor %}
+        </div>
         {{ evidence_panel(stock.evidence) }}
         {% for conflict in stock.conflicts %}{{ conflict_panel(conflict) }}{% endfor %}
       </article>
@@ -329,7 +349,10 @@
       <div class="event-grid">
         {% for title, events in [("经济数据", report.economic_events), ("财报", report.earnings_events), ("公司事件", report.company_events)] %}
         <div class="event-card"><h3>{{ title }}</h3>
-          {% for event in events %}<div class="event-item"><time>{{ event.scheduled_at|datetime }}</time><br><b>{{ event.title }}</b><br>{{ event.impact }}</div>
+          {% for event in events %}<div class="event-item"><time>{{ event.scheduled_at|datetime }}</time><br><b>{{ event.title }}</b><br>{{ event.impact }}
+            {% if event.source or event.observed_at or event.retrieved_at or event.backend %}<div class="source-meta">来源 {{ event.source or "未记录" }}{% if event.observed_at %} · 数据时间 {{ event.observed_at|datetime }}{% endif %}{% if event.retrieved_at %} · 抓取时间 {{ event.retrieved_at|datetime }}{% endif %}{% if event.backend %} · 后端 {{ event.backend }}{% endif %}</div>{% endif %}
+            {% set event_url = safe_url(event.url) %}{% if event_url %}<a class="source-url" href="{{ event_url }}" rel="noreferrer noopener">{{ event_url }}</a>{% elif event.url %}<span class="source-meta">来源 URL 因安全策略已隐藏</span>{% endif %}
+          </div>
           {% else %}<p class="empty">暂无已验证事件。</p>{% endfor %}
         </div>
         {% endfor %}
@@ -345,7 +368,7 @@
       <div class="section-heading"><h2 id="sources-title">数据来源与时间戳</h2><span class="section-note">用于追溯数据口径</span></div>
       <div class="card source-list">
         {% for item in report.market.evidence %}
-        <div class="source-item"><b>{{ item.source }}</b> · {{ item.claim }}：{{ item.value }}<br><span class="source-meta"><time>{{ item.observed_at|datetime }}</time> · 后端 {{ item.backend }} · {{ freshness(item.observed_at, report.generated_at) }}</span>{% set source_url = safe_url(item.url) %}{% if source_url %}<a class="source-url" href="{{ source_url }}" rel="noreferrer noopener">{{ source_url }}</a>{% elif item.url %}<span class="source-meta">来源 URL 因安全策略已隐藏</span>{% endif %}</div>
+        <div class="source-item"><b>{{ item.source }}</b> · {{ item.claim }}：{{ item.value }}<br><span class="source-meta"><time>数据时间 {{ item.observed_at|datetime }}</time> · 抓取时间 {% if item.retrieved_at %}{{ item.retrieved_at|datetime }}{% else %}未记录{% endif %} · 后端 {{ item.backend }} · {{ freshness(item.observed_at, report.generated_at) }}</span>{% set source_url = safe_url(item.url) %}{% if source_url %}<a class="source-url" href="{{ source_url }}" rel="noreferrer noopener">{{ source_url }}</a>{% elif item.url %}<span class="source-meta">来源 URL 因安全策略已隐藏</span>{% endif %}</div>
         {% else %}<p class="empty">市场证据列表为空。</p>{% endfor %}
       </div>
     </section>

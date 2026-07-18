@@ -30,6 +30,7 @@ def _evidence(source: str, value: str, *, observed_at: datetime = OBSERVED) -> E
         source=source,
         url="https://example.test/quote",
         observed_at=observed_at,
+        retrieved_at=NOW,
         backend="test-backend",
     )
 
@@ -83,6 +84,7 @@ def _stock(symbol: str = "NVDA") -> StockResearch:
 
 def _report(*, symbol: str = "NVDA", degraded: bool = True) -> DailyReport:
     stock = _stock(symbol)
+    watchlist_stock = _stock("IBM")
     market_evidence = _evidence("CBOE", "17.4")
     return DailyReport(
         generated_at=NOW,
@@ -98,7 +100,16 @@ def _report(*, symbol: str = "NVDA", degraded: bool = True) -> DailyReport:
         macro_impact_chain=["美债收益率回落", "成长股估值压力缓和", "高久期板块相对受益"],
         scan_stats={"扫描证券": 6124, "通过流动性筛选": 842, "深度复核": 20},
         economic_events=[
-            UpcomingEvent(scheduled_at=NOW, title="美国零售销售", impact="影响利率预期")
+            UpcomingEvent(
+                scheduled_at=NOW,
+                title="美国零售销售",
+                impact="影响利率预期",
+                source="美国人口普查局日历",
+                url="https://example.test/economic-calendar",
+                observed_at=OBSERVED,
+                retrieved_at=NOW,
+                backend="calendar-backend",
+            )
         ],
         earnings_events=[
             UpcomingEvent(scheduled_at=NOW, title="TSM 财报", impact="检验 AI 需求强度")
@@ -106,6 +117,9 @@ def _report(*, symbol: str = "NVDA", degraded: bool = True) -> DailyReport:
         company_events=[
             UpcomingEvent(scheduled_at=NOW, title="NVDA 产品发布", impact="观察新品采用")
         ],
+        market_closed=True,
+        closure_reason="美国市场假日休市",
+        major_risks=["就业数据意外上行", "半导体交易拥挤度偏高"],
         methodology=["量化评分占 60%", "基本面与事件校验占 40%", "冲突会降低置信度"],
         top_candidates=[
             stock.score,
@@ -119,7 +133,7 @@ def _report(*, symbol: str = "NVDA", degraded: bool = True) -> DailyReport:
             ),
         ],
         focus=[stock],
-        watchlist=[stock],
+        watchlist=[watchlist_stock],
         degraded_sources=["Alpha Vantage rate limited"] if degraded else [],
     )
 
@@ -135,6 +149,11 @@ def test_html_contains_complete_dashboard_research_and_disclosures(tmp_path: Pat
         "数据新鲜度",
         "谨慎偏多",
         "风险分",
+        "休市提示",
+        "美国市场假日休市",
+        "重大风险",
+        "就业数据意外上行",
+        "半导体交易拥挤度偏高",
         "收益率回落支持成长股，但就业数据与半导体拥挤度构成主要风险。",
         "宏观影响链",
         "美债收益率回落",
@@ -171,6 +190,8 @@ def test_html_contains_complete_dashboard_research_and_disclosures(tmp_path: Pat
         "171.95",
         "2026-07-18 11:45 UTC",
         "2026-07-18 11:40 UTC",
+        "数据时间",
+        "抓取时间 2026-07-18 12:00 UTC",
         "刷新延迟",
         "采用纳斯达克同一盘前时点口径：172.40",
         "评分影响 -2",
@@ -178,6 +199,9 @@ def test_html_contains_complete_dashboard_research_and_disclosures(tmp_path: Pat
         "test-backend",
         "未来事件日历",
         "美国零售销售",
+        "美国人口普查局日历",
+        "https://example.test/economic-calendar",
+        "calendar-backend",
         "TSM 财报",
         "NVDA 产品发布",
         "方法说明",
@@ -193,6 +217,15 @@ def test_html_contains_complete_dashboard_research_and_disclosures(tmp_path: Pat
     assert '<div class="horizon short">' in html
     assert '<div class="conflict" aria-label="数据矛盾：盘前价格">' in html
     assert "&lt;div class=&#34;horizon" not in html
+    watchlist_html = html.split('id="watchlist-title"', 1)[1].split('id="events-title"', 1)[0]
+    assert "IBM" in watchlist_html
+    assert "NVDA" not in watchlist_html
+    assert "短线" in watchlist_html and "周期评分 84/100" in watchlist_html
+    assert "中期" in watchlist_html and "周期评分 80/100" in watchlist_html
+    assert "长期" in watchlist_html and "周期评分 81/100" in watchlist_html
+    assert "short有利证据" in watchlist_html
+    assert "medium反方证据" in watchlist_html
+    assert "long关键观察" in watchlist_html
     assert target == tmp_path / "daily.html"
     assert target.read_bytes().startswith(b"<!doctype html>")
 
@@ -219,6 +252,12 @@ def test_untrusted_content_is_escaped_and_sensitive_assignments_are_redacted(
         "Path=/",
         "HttpOnly",
         "Secure",
+        "alpha-secret",
+        "openai-secret",
+        "aws-secret",
+        "oauth-access-secret",
+        "prefixed-refresh-secret",
+        "prefixed-client-secret",
     )
     report.degraded_sources = [
         '<img src=x onerror=alert(1)> api_key="api-secret"',
@@ -229,6 +268,12 @@ def test_untrusted_content_is_escaped_and_sensitive_assignments_are_redacted(
         "X-API-Key: api-header-secret",
         "access_token='access-secret' refresh-token=refresh-secret",
         "oauth_token: oauth-secret client_secret = client-secret",
+        "ALPHA_VANTAGE_API_KEY=alpha-secret",
+        "OPENAI_API_KEY='openai-secret'",
+        "AWS_SECRET_ACCESS_KEY: aws-secret",
+        "OAUTH_ACCESS_TOKEN=oauth-access-secret",
+        "MY_APP_REFRESH_TOKEN=prefixed-refresh-secret",
+        "SERVICE_CLIENT_SECRET=prefixed-client-secret",
     ]
     unsafe_evidence = report.focus[0].evidence[0]
     report.focus[0].evidence = [
@@ -245,6 +290,9 @@ def test_untrusted_content_is_escaped_and_sensitive_assignments_are_redacted(
         unsafe_evidence.model_copy(
             update={"url": "https://example.test/#oauth_token=fragment-secret"}
         ),
+        unsafe_evidence.model_copy(
+            update={"url": "https://example.test/?OPENAI_API_KEY=namespaced-query-secret"}
+        ),
     ]
 
     html = render_report(report, TEMPLATE_DIR, tmp_path / "safe.html").read_text(encoding="utf-8")
@@ -258,6 +306,7 @@ def test_untrusted_content_is_escaped_and_sensitive_assignments_are_redacted(
     assert "query-secret" not in html
     assert "script-secret" not in html
     assert "fragment-secret" not in html
+    assert "namespaced-query-secret" not in html
     assert "来源 URL 因安全策略已隐藏" in html
     assert "[已隐藏]" in html
 

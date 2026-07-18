@@ -17,23 +17,21 @@ _SENSITIVE_HEADER = re.compile(
     r"\s*[:=]\s*[^\r\n]*",
     flags=re.IGNORECASE,
 )
-_SENSITIVE_ASSIGNMENT = re.compile(
-    r"\b(?P<label>(?:x[-_])?api[-_]?key|access[-_]?token|refresh[-_]?token|"
-    r"oauth[-_]?token|id[-_]?token|client[-_]?secret|secret[-_]?access[-_]?key)\b"
+_ASSIGNMENT = re.compile(
+    r"\b(?P<label>[a-z][a-z0-9_.-]*)"
     r"\s*[:=]\s*(?:\"[^\"]*\"|'[^']*'|[^\s;,&]+)",
     flags=re.IGNORECASE,
 )
-_SENSITIVE_QUERY_KEYS = {
+_SENSITIVE_LABEL_SUFFIXES = (
     "api_key",
     "apikey",
-    "x_api_key",
-    "access_token",
-    "refresh_token",
-    "oauth_token",
-    "id_token",
-    "client_secret",
+    "token",
+    "secret",
     "secret_access_key",
-}
+    "access_key_id",
+    "password",
+    "passwd",
+)
 
 
 def _redact_sensitive(value: Any) -> Any:
@@ -44,9 +42,22 @@ def _redact_sensitive(value: Any) -> Any:
     redacted = _SENSITIVE_HEADER.sub(
         lambda match: f"{match.group('label')}=[已隐藏]", value
     )
-    return _SENSITIVE_ASSIGNMENT.sub(
-        lambda match: f"{match.group('label')}=[已隐藏]", redacted
+    return _ASSIGNMENT.sub(_redact_assignment, redacted)
+
+
+def _is_sensitive_label(label: str) -> bool:
+    normalized = re.sub(r"[.\-]+", "_", label).lower()
+    return any(
+        normalized == suffix or normalized.endswith(f"_{suffix}")
+        for suffix in _SENSITIVE_LABEL_SUFFIXES
     )
+
+
+def _redact_assignment(match: re.Match[str]) -> str:
+    label = match.group("label")
+    if _is_sensitive_label(label):
+        return f"{label}=[已隐藏]"
+    return match.group(0)
 
 
 def _format_datetime(value: datetime) -> str:
@@ -68,11 +79,11 @@ def _safe_url(value: str | None) -> str | None:
     if parsed.username is not None or parsed.password is not None:
         return None
     parameter_keys = {
-        key.lower().replace("-", "_")
+        key
         for parameters in (parsed.query, parsed.fragment)
         for key, _ in parse_qsl(parameters)
     }
-    if parameter_keys & _SENSITIVE_QUERY_KEYS:
+    if any(_is_sensitive_label(key) for key in parameter_keys):
         return None
     return value
 

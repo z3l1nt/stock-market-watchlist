@@ -7,9 +7,11 @@ from market_watch.config import Settings
 from market_watch.models import (
     CandidateScore,
     DailyReport,
+    Evidence,
     HorizonView,
     MarketSnapshot,
     StockResearch,
+    UpcomingEvent,
 )
 
 
@@ -111,3 +113,25 @@ def test_new_daily_report_fields_have_backward_compatible_defaults() -> None:
     assert report.earnings_events == []
     assert report.company_events == []
     assert report.methodology == []
+    assert report.market_closed is False
+    assert report.closure_reason is None
+    assert report.major_risks == []
+
+
+def test_provenance_timestamps_and_event_sources_have_safe_defaults() -> None:
+    now = datetime(2026, 7, 18, tzinfo=timezone.utc)
+    evidence = Evidence(
+        claim="价格",
+        value="100",
+        source="交易所",
+        observed_at=now,
+        backend="test",
+    )
+    event = UpcomingEvent(scheduled_at=now, title="事件", impact="待观察")
+
+    assert evidence.retrieved_at is None
+    assert event.source == ""
+    assert event.url is None
+    assert event.observed_at is None
+    assert event.retrieved_at is None
+    assert event.backend == ""

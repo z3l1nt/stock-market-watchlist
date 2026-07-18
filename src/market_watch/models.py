@@ -10,6 +10,7 @@ class Evidence(BaseModel):
     source: str
     url: str | None = None
     observed_at: datetime
+    retrieved_at: datetime | None = None
     backend: str
 
 
@@ -77,6 +78,11 @@ class UpcomingEvent(BaseModel):
     scheduled_at: datetime
     title: str
     impact: str
+    source: str = ""
+    url: str | None = None
+    observed_at: datetime | None = None
+    retrieved_at: datetime | None = None
+    backend: str = ""
 
 
 class DailyReport(BaseModel):
@@ -94,3 +100,6 @@ class DailyReport(BaseModel):
     earnings_events: list[UpcomingEvent] = Field(default_factory=list)
     company_events: list[UpcomingEvent] = Field(default_factory=list)
     methodology: list[str] = Field(default_factory=list)
+    market_closed: bool = False
+    closure_reason: str | None = None
+    major_risks: list[str] = Field(default_factory=list)
