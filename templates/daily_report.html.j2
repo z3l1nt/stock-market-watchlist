@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>美股晨报</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #182536;
+      --muted: #68778b;
+      --line: #e2e8f0;
+      --panel: #ffffff;
+      --canvas: #edf2f7;
+      --navy: #152944;
+      --navy-light: #263f66;
+      --green: #19734e;
+      --green-soft: #e8f6ef;
+      --blue: #285d9e;
+      --blue-soft: #edf4ff;
+      --purple: #5b4ba4;
+      --purple-soft: #f1f0ff;
+      --orange: #945b19;
+      --orange-soft: #fff4e8;
+      --warning: #e5a52d;
+      --warning-soft: #fff5e5;
+      --danger: #9b3a35;
+      --danger-soft: #fff0ef;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { max-width: 100%; overflow-x: hidden; }
+    body {
+      margin: 0;
+      background: var(--canvas);
+      color: var(--ink);
+      font: 15px/1.6 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+      overflow-wrap: anywhere;
+    }
+    a { color: var(--blue); }
+    h1, h2, h3, h4, p { margin-top: 0; }
+    h2 { margin-bottom: 12px; font-size: 19px; }
+    h3 { margin-bottom: 8px; }
+    ul { margin: 7px 0 0; padding-left: 20px; }
+    .page { width: min(100%, 820px); margin: 0 auto; padding: 20px 16px 92px; min-width: 0; }
+    .masthead { display: flex; justify-content: space-between; gap: 12px; align-items: start; margin-bottom: 16px; }
+    .eyebrow { color: #748196; font-size: 11px; font-weight: 750; letter-spacing: .12em; }
+    .masthead h1 { margin: 2px 0 0; font-size: clamp(24px, 7vw, 34px); line-height: 1.2; }
+    .timestamp { color: var(--muted); font-size: 12px; text-align: right; flex: 0 0 auto; }
+    .timestamp strong { display: block; color: #24344a; }
+    .hero {
+      color: #fff;
+      background: linear-gradient(135deg, var(--navy), var(--navy-light));
+      border-radius: 18px;
+      padding: 18px;
+      box-shadow: 0 14px 34px rgba(21, 41, 68, .16);
+    }
+    .hero-label { color: rgba(255, 255, 255, .72); font-size: 12px; }
+    .hero-row { display: flex; justify-content: space-between; align-items: end; gap: 12px; margin-top: 4px; }
+    .regime { font-size: clamp(24px, 8vw, 34px); font-weight: 850; line-height: 1.2; }
+    .risk-value { color: #89e2b8; font-size: 13px; white-space: nowrap; }
+    .risk-track { height: 7px; margin-top: 14px; background: #405675; border-radius: 99px; overflow: hidden; }
+    .risk-fill { width: {{ report.market.risk_score }}%; height: 100%; background: #55d696; border-radius: inherit; }
+    .chart-explainer { margin: 11px 0 0; color: rgba(255, 255, 255, .82); font-size: 12px; }
+    .freshness { display: flex; flex-wrap: wrap; gap: 7px; margin: 10px 0 14px; }
+    .badge { display: inline-flex; align-items: center; border-radius: 999px; padding: 4px 9px; font-size: 11px; font-weight: 700; }
+    .badge-light { color: #27405f; background: #e9eef5; }
+    .badge-good { color: var(--green); background: var(--green-soft); }
+    .metrics, .focus-grid, .horizon-grid { display: grid; gap: 10px; min-width: 0; }
+    .metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 14px 0 20px; }
+    .metric { min-width: 0; padding: 12px; background: #f7f9fb; border: 1px solid var(--line); border-radius: 12px; }
+    .metric span { display: block; color: var(--muted); font-size: 11px; }
+    .metric strong { display: block; margin-top: 2px; font-size: 18px; }
+    .section { margin-top: 22px; min-width: 0; }
+    .section-heading { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+    .section-heading h2 { margin: 0; }
+    .section-note { color: var(--muted); font-size: 11px; text-align: right; }
+    .card { min-width: 0; margin-top: 12px; padding: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 15px; box-shadow: 0 7px 22px rgba(26, 42, 66, .06); }
+    .warn { border-left: 4px solid var(--warning); background: var(--warning-soft); }
+    .danger { border-left: 4px solid var(--danger); background: var(--danger-soft); }
+    .stock-head { display: flex; justify-content: space-between; gap: 10px; align-items: start; }
+    .stock-symbol { font-size: 20px; font-weight: 850; }
+    .total-score { color: var(--green); font-size: 25px; font-weight: 850; line-height: 1; text-align: right; }
+    .total-score small { display: block; margin-top: 4px; color: var(--muted); font-size: 10px; font-weight: 600; }
+    .components { color: var(--muted); font-size: 12px; }
+    .horizon-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 13px; }
+    .horizon { min-width: 0; border-radius: 11px; padding: 11px; }
+    .horizon.short { color: var(--blue); background: var(--blue-soft); }
+    .horizon.medium { color: var(--purple); background: var(--purple-soft); }
+    .horizon.long { color: var(--orange); background: var(--orange-soft); }
+    .horizon h4 { margin-bottom: 7px; font-size: 14px; }
+    .horizon p { margin-bottom: 5px; color: var(--ink); font-size: 12px; }
+    .horizon-label { font-weight: 750; }
+    .conflict { margin-top: 14px; padding: 13px; border: 1px solid #f0c2be; border-radius: 12px; background: #fff8f7; }
+    .conflict h4 { color: var(--danger); margin-bottom: 8px; }
+    .conflict-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .source-reading { min-width: 0; padding: 9px; background: #fff; border: 1px solid #f1d9d6; border-radius: 9px; font-size: 12px; }
+    .source-reading strong, .source-reading time { display: block; }
+    .source-reading time { color: var(--muted); font-size: 11px; }
+    .conflict-meta { margin: 9px 0 0; font-size: 12px; }
+    .table-scroll { max-width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; }
+    table { width: 100%; min-width: 600px; border-collapse: collapse; font-size: 12px; }
+    th, td { padding: 9px 8px; border-bottom: 1px solid var(--line); text-align: left; }
+    th { color: var(--muted); font-weight: 700; }
+    .source-list { display: grid; gap: 7px; }
+    .source-item { padding: 10px; border: 1px solid var(--line); border-radius: 10px; font-size: 12px; }
+    .source-item time { color: var(--muted); }
+    .empty { color: var(--muted); font-size: 13px; }
+    .disclaimer {
+      position: fixed;
+      z-index: 10;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      padding: 10px max(14px, env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+      color: #5f4718;
+      background: rgba(255, 245, 229, .97);
+      border-top: 1px solid #ecd29d;
+      box-shadow: 0 -5px 18px rgba(32, 43, 56, .08);
+      font-size: 11px;
+      text-align: center;
+    }
+
+    @media (max-width: 520px) {
+      .page { padding: 12px 10px 100px; }
+      .masthead { align-items: end; }
+      .hero { padding: 16px; }
+      .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .focus-grid, .horizon-grid { grid-template-columns: 1fr; }
+      .conflict-grid { grid-template-columns: 1fr; }
+      .section-heading { align-items: start; }
+    }
+  </style>
+</head>
+<body>
+  {% macro conflict_panel(conflict) -%}
+  <div class="conflict" aria-label="数据矛盾：{{ conflict.field }}">
+    <h4>数据矛盾 · {{ conflict.field }}</h4>
+    <div class="conflict-grid">
+      <div class="source-reading">
+        <strong>{{ conflict.left.source }} · {{ conflict.left.value }}</strong>
+        <time>{{ conflict.left.observed_at|datetime }}</time>
+      </div>
+      <div class="source-reading">
+        <strong>{{ conflict.right.source }} · {{ conflict.right.value }}</strong>
+        <time>{{ conflict.right.observed_at|datetime }}</time>
+      </div>
+    </div>
+    <p class="conflict-meta"><b>可能原因：</b>{{ conflict.likely_cause }}</p>
+    <p class="conflict-meta"><b>采用口径：</b>{{ conflict.adopted_value or "暂不采用单一值" }}</p>
+    <p class="conflict-meta"><b>评分影响 {{ conflict.score_impact|number }}</b>；该差异已计入置信度与结论限制。</p>
+  </div>
+  {%- endmacro %}
+
+  {% macro horizon_card(horizon) -%}
+  <div class="horizon {{ horizon.horizon }}">
+    <h4>{% if horizon.horizon == "short" %}短线{% elif horizon.horizon == "medium" %}中期{% else %}长期{% endif %} · {{ (horizon.confidence * 100)|round|int }}% 置信度</h4>
+    <p><span class="horizon-label">有利：</span>{{ horizon.positives|join("；") or "暂无" }}</p>
+    <p><span class="horizon-label">反方：</span>{{ horizon.counterevidence|join("；") or "暂无" }}</p>
+    <p><span class="horizon-label">风险：</span>{{ horizon.risks|join("；") or "暂无" }}</p>
+    <p><span class="horizon-label">关键观察：</span>{{ horizon.key_observations|join("；") or "暂无" }}</p>
+    <p><span class="horizon-label">失效条件：</span>{{ horizon.invalidation|join("；") or "暂无" }}</p>
+  </div>
+  {%- endmacro %}
+
+  <main class="page">
+    <header class="masthead">
+      <div>
+        <div class="eyebrow">US MARKET WATCH</div>
+        <h1>美股晨报</h1>
+      </div>
+      <div class="timestamp">生成时间<strong>{{ report.generated_at|datetime }}</strong></div>
+    </header>
+
+    <section class="hero" aria-labelledby="market-status">
+      <div class="hero-label">市场状态 · 数据新鲜度 {{ freshness(report.market.generated_at, report.generated_at) }}</div>
+      <div class="hero-row">
+        <div id="market-status" class="regime">{{ report.market.regime }}</div>
+        <div class="risk-value">风险分 {{ report.market.risk_score|number }} / 100</div>
+      </div>
+      <div class="risk-track" role="img" aria-label="风险分 {{ report.market.risk_score|number }}/100">
+        <div class="risk-fill"></div>
+      </div>
+      <p class="chart-explainer">风险分越高表示当前市场不确定性越高；该刻度用于比较当日环境，不代表收益预测。</p>
+    </section>
+
+    <div class="freshness" aria-label="数据新鲜度">
+      <span class="badge badge-light">市场数据 {{ report.market.generated_at|datetime }}</span>
+      <span class="badge badge-good">{{ freshness(report.market.generated_at, report.generated_at) }}</span>
+    </div>
+
+    {% if report.degraded_sources %}
+    <section class="card warn" aria-labelledby="degraded-title">
+      <h2 id="degraded-title">数据源降级</h2>
+      <p>以下来源不可用或受限，报告已使用可用证据生成；相关结论的置信度可能降低。</p>
+      <ul>{% for item in report.degraded_sources %}<li>{{ item }}</li>{% endfor %}</ul>
+    </section>
+    {% endif %}
+
+    <section class="section" aria-labelledby="metrics-title">
+      <div class="section-heading"><h2 id="metrics-title">关键指标</h2><span class="section-note">同一报告时点</span></div>
+      <div class="metrics">
+        {% for name, value in report.market.metrics.items() %}
+        <div class="metric"><span>{{ name }}</span><strong>{{ value }}</strong></div>
+        {% else %}<p class="empty">暂无可用关键指标。</p>{% endfor %}
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="focus-title">
+      <div class="section-heading">
+        <h2 id="focus-title">今日重点 {{ report.focus|length }} 只</h2>
+        <span class="section-note">60% 量化 · 40% 基本面与事件校验</span>
+      </div>
+      <div class="focus-grid">
+        {% for stock in report.focus %}
+        <article class="card">
+          <div class="stock-head">
+            <div><div class="stock-symbol">{{ stock.symbol }}</div><span class="badge badge-good">{{ (stock.score.confidence * 100)|round|int }}% 置信度</span></div>
+            <div class="total-score">{{ stock.score.total|number }}<small>综合分 / 100</small></div>
+          </div>
+          <p class="components">量化 {{ stock.score.quant|number }}/60 · 基本面与事件 {{ stock.score.research|number }}/40</p>
+          <div class="horizon-grid">
+            {% for horizon in stock.horizons %}{{ horizon_card(horizon) }}{% endfor %}
+          </div>
+          {% for conflict in stock.conflicts %}{{ conflict_panel(conflict) }}{% endfor %}
+        </article>
+        {% else %}<div class="card empty">今日没有满足规则的重点标的，不为凑数放宽筛选标准。</div>{% endfor %}
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="ranking-title">
+      <div class="section-heading"><h2 id="ranking-title">候选排名</h2><span class="section-note">横向滑动查看完整表格</span></div>
+      <div class="card table-scroll" tabindex="0" aria-label="候选排名表，可横向滚动">
+        <table>
+          <thead><tr><th>排名</th><th>标的</th><th>总分</th><th>量化 / 60</th><th>校验 / 40</th><th>置信度</th></tr></thead>
+          <tbody>
+            {% for candidate in report.top_candidates %}
+            <tr><td>{{ loop.index }}</td><td><b>{{ candidate.symbol }}</b></td><td>{{ candidate.total|number }}</td><td>{{ candidate.quant|number }}</td><td>{{ candidate.research|number }}</td><td>{{ (candidate.confidence * 100)|round|int }}%</td></tr>
+            {% else %}<tr><td colspan="6">暂无合格候选。</td></tr>{% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="watchlist-title">
+      <div class="section-heading"><h2 id="watchlist-title">自选股监控</h2><span class="section-note">独立于重点候选持续跟踪</span></div>
+      {% for stock in report.watchlist %}
+      <article class="card">
+        <div class="stock-head">
+          <div class="stock-symbol">{{ stock.symbol }}</div>
+          <div class="total-score">{{ stock.score.total|number }}<small>综合分 / 100</small></div>
+        </div>
+        <p class="components">量化 {{ stock.score.quant|number }}/60 · 基本面与事件 {{ stock.score.research|number }}/40 · 置信度 {{ (stock.score.confidence * 100)|round|int }}%</p>
+        {% for conflict in stock.conflicts %}{{ conflict_panel(conflict) }}{% endfor %}
+      </article>
+      {% else %}<div class="card empty">自选股列表为空。</div>{% endfor %}
+    </section>
+
+    <section class="section" aria-labelledby="sources-title">
+      <div class="section-heading"><h2 id="sources-title">数据来源与时间戳</h2><span class="section-note">用于追溯数据口径</span></div>
+      <div class="card source-list">
+        {% for item in report.market.evidence %}
+        <div class="source-item"><b>{{ item.source }}</b> · {{ item.claim }}：{{ item.value }}<br><time>{{ item.observed_at|datetime }} · {{ freshness(item.observed_at, report.generated_at) }}</time></div>
+        {% else %}<p class="empty">市场证据列表为空。</p>{% endfor %}
+      </div>
+    </section>
+  </main>
+
+  <footer class="disclaimer">本报告仅供数据研究与信息参考，不构成投资、交易、税务或法律建议。盘前、延迟及冲突数据可能与实际成交价格存在差异。</footer>
+</body>
+</html>
