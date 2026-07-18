@@ -9,12 +9,15 @@ from market_watch.providers.alpha import AlphaBudget, AlphaBudgetExceeded, check
 from market_watch.verification import (
     AgentReachCommandError,
     AgentReachInvalidResponse,
+    AgentReachLaunchError,
     AgentReachLauncherMissing,
     AgentReachTimeout,
     AgentReachVerifier,
     OpenCliCommandError,
     OpenCliInvalidResponse,
     OpenCliInvalidSymbol,
+    OpenCliExecutableMissing,
+    OpenCliLaunchError,
     OpenCliTimeout,
     OpenCliYahoo,
     Verifier,
@@ -126,6 +129,19 @@ def test_agent_reach_doctor_maps_timeout_to_named_error(tmp_path: Path) -> None:
         AgentReachVerifier(launcher, runner=timeout).doctor()
 
 
+def test_agent_reach_doctor_maps_os_launch_error_to_named_error(tmp_path: Path) -> None:
+    launcher = tmp_path / "agent-reach.ps1"
+    launcher.touch()
+
+    def unavailable(*_args: object, **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        raise FileNotFoundError("powershell unavailable")
+
+    with pytest.raises(AgentReachLaunchError) as caught:
+        AgentReachVerifier(launcher, runner=unavailable).doctor()
+
+    assert "powershell unavailable" not in str(caught.value)
+
+
 def test_opencli_quote_validates_symbol_and_parses_utf8_json(tmp_path: Path) -> None:
     command = tmp_path / "opencli.cmd"
     command.touch()
@@ -139,6 +155,11 @@ def test_opencli_quote_validates_symbol_and_parses_utf8_json(tmp_path: Path) -> 
     assert calls[0][0] == str(command)
     with pytest.raises(OpenCliInvalidSymbol):
         OpenCliYahoo(command, runner=run).quote("AAPL; rm -rf /")
+
+
+def test_opencli_quote_requires_isolated_executable_file(tmp_path: Path) -> None:
+    with pytest.raises(OpenCliExecutableMissing):
+        OpenCliYahoo(tmp_path / "opencli.cmd").quote("AAPL")
 
 
 @pytest.mark.parametrize(
@@ -167,3 +188,16 @@ def test_opencli_quote_maps_timeout_to_named_error(tmp_path: Path) -> None:
 
     with pytest.raises(OpenCliTimeout):
         OpenCliYahoo(command, runner=timeout).quote("AAPL")
+
+
+def test_opencli_quote_maps_os_launch_error_to_named_error(tmp_path: Path) -> None:
+    command = tmp_path / "opencli.cmd"
+    command.touch()
+
+    def unavailable(*_args: object, **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        raise OSError("opencli unavailable")
+
+    with pytest.raises(OpenCliLaunchError) as caught:
+        OpenCliYahoo(command, runner=unavailable).quote("AAPL")
+
+    assert "opencli unavailable" not in str(caught.value)

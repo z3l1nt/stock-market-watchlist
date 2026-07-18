@@ -26,6 +26,10 @@ class AgentReachTimeout(VerificationError):
     """Agent Reach did not finish within the configured timeout."""
 
 
+class AgentReachLaunchError(VerificationError):
+    """The PowerShell launcher could not be started."""
+
+
 class AgentReachInvalidResponse(VerificationError):
     """Agent Reach doctor did not return JSON."""
 
@@ -44,6 +48,14 @@ class OpenCliInvalidSymbol(VerificationError):
 
 class OpenCliInvalidResponse(VerificationError):
     """OpenCLI returned a response that was not structured JSON."""
+
+
+class OpenCliExecutableMissing(VerificationError):
+    """The isolated OpenCLI executable is unavailable."""
+
+
+class OpenCliLaunchError(VerificationError):
+    """The OpenCLI executable could not be started."""
 
 
 Runner = Callable[..., subprocess.CompletedProcess[str]]
@@ -98,6 +110,8 @@ class AgentReachVerifier:
             result = self.runner(command, capture_output=True, text=True, encoding="utf-8", timeout=self.timeout_seconds)
         except subprocess.TimeoutExpired as exc:
             raise AgentReachTimeout("Agent Reach doctor timed out") from exc
+        except OSError as exc:
+            raise AgentReachLaunchError("Agent Reach doctor could not start") from exc
         if result.returncode != 0:
             raise AgentReachCommandError("Agent Reach doctor failed")
         try:
@@ -127,11 +141,15 @@ class OpenCliYahoo:
         normalized = symbol.upper()
         if not _SAFE_SYMBOL.fullmatch(normalized):
             raise OpenCliInvalidSymbol("symbol has an unsafe format")
+        if not self.executable.is_file():
+            raise OpenCliExecutableMissing("isolated OpenCLI executable is missing")
         command = [str(self.executable), "yahoo", "quote", normalized, "--json"]
         try:
             result = self.runner(command, capture_output=True, text=True, encoding="utf-8", timeout=self.timeout_seconds)
         except subprocess.TimeoutExpired as exc:
             raise OpenCliTimeout("OpenCLI Yahoo quote timed out") from exc
+        except OSError as exc:
+            raise OpenCliLaunchError("OpenCLI Yahoo quote could not start") from exc
         if result.returncode != 0:
             raise OpenCliCommandError("OpenCLI Yahoo quote failed")
         try:
