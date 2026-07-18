@@ -32,6 +32,18 @@ def test_schedule_rejects_naive_datetime_and_non_nine_am_run() -> None:
     assert not is_scheduled_run(datetime(2026, 7, 20, 10, 0, tzinfo=ZoneInfo("America/Halifax")))
 
 
+@pytest.mark.parametrize(
+    "now",
+    [
+        datetime(2026, 7, 20, 9, 1, tzinfo=ZoneInfo("America/Halifax")),
+        datetime(2026, 7, 20, 9, 0, 1, tzinfo=ZoneInfo("America/Halifax")),
+        datetime(2026, 7, 20, 9, 0, 0, 1, tzinfo=ZoneInfo("America/Halifax")),
+    ],
+)
+def test_schedule_requires_exactly_nine_am(now: datetime) -> None:
+    assert not is_scheduled_run(now)
+
+
 def test_universe_filters_type_price_and_liquidity() -> None:
     listings = pd.DataFrame(
         [
