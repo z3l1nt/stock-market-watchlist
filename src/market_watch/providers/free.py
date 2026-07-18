@@ -8,7 +8,13 @@ import yfinance as yf
 from market_watch.providers.base import ProviderError
 
 
-_EXCHANGE_CODES = {"A": "NYSE AMERICAN", "N": "NYSE", "P": "NYSE ARCA", "Z": "CBOE"}
+_EXCHANGE_CODES = {
+    "A": "NYSE AMERICAN",
+    "N": "NYSE",
+    "P": "NYSE ARCA",
+    "V": "IEX",
+    "Z": "CBOE BZX",
+}
 
 
 def parse_nasdaq_trader(text: str, exchange: str) -> pd.DataFrame:
@@ -21,20 +27,30 @@ def parse_nasdaq_trader(text: str, exchange: str) -> pd.DataFrame:
     if len(rows) < 2:
         return pd.DataFrame(columns=["symbol", "exchange", "security_type"])
 
-    raw = pd.read_csv(StringIO("\n".join(rows)), sep="|", dtype=str).fillna("")
-    symbol_col = "Symbol" if "Symbol" in raw.columns else "ACT Symbol"
-    if symbol_col not in raw.columns:
-        raise ValueError("Nasdaq Trader directory does not contain a symbol column")
+    try:
+        raw = pd.read_csv(StringIO("\n".join(rows)), sep="|", dtype=str).fillna("")
+        symbol_col = "Symbol" if "Symbol" in raw.columns else "ACT Symbol"
+        if symbol_col not in raw.columns:
+            raise ValueError("Nasdaq Trader directory does not contain a symbol column")
 
-    symbols = raw[symbol_col].str.strip().str.upper()
-    exchanges = pd.Series(exchange, index=raw.index, dtype="object")
-    if "Exchange" in raw.columns:
-        exchanges = raw["Exchange"].str.strip().str.upper().map(_EXCHANGE_CODES).fillna(exchange)
-    is_etf = raw.get("ETF", pd.Series("N", index=raw.index)).str.strip().str.upper().eq("Y")
-    security_type = pd.Series("Common Stock", index=raw.index).mask(is_etf, "ETF")
-    return pd.DataFrame(
-        {"symbol": symbols, "exchange": exchanges, "security_type": security_type}
-    ).loc[lambda frame: frame["symbol"].ne("")].reset_index(drop=True)
+        symbols = raw[symbol_col].str.strip().str.upper()
+        exchanges = pd.Series(exchange, index=raw.index, dtype="object")
+        if "Exchange" in raw.columns:
+            codes = raw["Exchange"].str.strip().str.upper()
+            exchanges = codes.map(lambda code: _EXCHANGE_CODES.get(code, f"UNKNOWN:{code or 'MISSING'}"))
+
+        names = raw.get("Security Name", pd.Series("", index=raw.index)).str.upper()
+        is_adr = names.str.contains(r"\bADR\b|AMERICAN DEPOSITARY|DEPOSITARY (?:SHARES|RECEIPTS?)")
+        is_common_stock = names.str.contains("COMMON STOCK")
+        security_type = pd.Series("Other", index=raw.index)
+        security_type = security_type.mask(is_common_stock, "Common Stock").mask(is_adr, "ADR")
+        is_etf = raw.get("ETF", pd.Series("N", index=raw.index)).str.strip().str.upper().eq("Y")
+        security_type = security_type.mask(is_etf, "ETF")
+        return pd.DataFrame(
+            {"symbol": symbols, "exchange": exchanges, "security_type": security_type}
+        ).loc[lambda frame: frame["symbol"].ne("")].reset_index(drop=True)
+    except (KeyError, TypeError, ValueError, pd.errors.ParserError) as exc:
+        raise ProviderError("nasdaq_trader", f"invalid directory: {exc}") from exc
 
 
 class NasdaqTraderProvider:

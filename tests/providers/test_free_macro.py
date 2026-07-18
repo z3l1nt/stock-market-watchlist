@@ -10,7 +10,7 @@ from market_watch.providers.macro import FredProvider, parse_fred_observations
 
 
 NASDAQ_ROWS = """Symbol|Security Name|Market Category|ETF|Test Issue|Financial Status|Round Lot Size\nAAPL|Apple Inc. - Common Stock|Q|N|N|N|100\nSPY|SPDR S&P 500 ETF Trust|G|Y|N|N|100\nFile Creation Time: 07182026|\n"""
-OTHER_ROWS = """ACT Symbol|Security Name|Exchange|CQS Symbol|ETF|Round Lot Size|Test Issue|NASDAQ Symbol\nIBM|International Business Machines Corporation|N|IBM|N|100|N|IBM\nFile Creation Time: 07182026|\n"""
+OTHER_ROWS = """ACT Symbol|Security Name|Exchange|CQS Symbol|ETF|Round Lot Size|Test Issue|NASDAQ Symbol\nIBM|International Business Machines Corporation Common Stock|N|IBM|N|100|N|IBM\nFile Creation Time: 07182026|\n"""
 
 
 def test_parser_normalizes_nasdaq_and_other_symbols_and_removes_footer() -> None:
@@ -23,6 +23,36 @@ def test_parser_normalizes_nasdaq_and_other_symbols_and_removes_footer() -> None
     ]
     assert other.to_dict("records") == [
         {"symbol": "IBM", "exchange": "NYSE", "security_type": "Common Stock"}
+    ]
+
+
+def test_parser_uses_security_name_to_keep_common_stock_and_adr_eligible() -> None:
+    text = """Symbol|Security Name|ETF\nCOMMON|Acme Corp. - Class A Common Stock|N\nADR1|Global Corp. - American Depositary Shares|N\nWARRANT|Acme Corp. - Warrant|N\nRIGHT|Acme Corp. - Rights|N\nUNIT|Acme Corp. - Units|N\nPREF|Acme Corp. - Preferred Stock|N\n"""
+
+    result = parse_nasdaq_trader(text, exchange="NASDAQ")
+
+    assert result[["symbol", "security_type"]].to_dict("records") == [
+        {"symbol": "COMMON", "security_type": "Common Stock"},
+        {"symbol": "ADR1", "security_type": "ADR"},
+        {"symbol": "WARRANT", "security_type": "Other"},
+        {"symbol": "RIGHT", "security_type": "Other"},
+        {"symbol": "UNIT", "security_type": "Other"},
+        {"symbol": "PREF", "security_type": "Other"},
+    ]
+
+
+def test_parser_maps_known_exchange_codes_and_marks_unknown_codes_ineligible() -> None:
+    text = """ACT Symbol|Security Name|Exchange|ETF\nAMEX|Acme - Common Stock|A|N\nNYSE|Acme - Common Stock|N|N\nARCA|Acme - Common Stock|P|N\nCBOE|Acme - Common Stock|Z|N\nIEX|Acme - Common Stock|V|N\nUNKNOWN|Acme - Common Stock|X|N\n"""
+
+    result = parse_nasdaq_trader(text, exchange="NYSE")
+
+    assert result[["symbol", "exchange"]].to_dict("records") == [
+        {"symbol": "AMEX", "exchange": "NYSE AMERICAN"},
+        {"symbol": "NYSE", "exchange": "NYSE"},
+        {"symbol": "ARCA", "exchange": "NYSE ARCA"},
+        {"symbol": "CBOE", "exchange": "CBOE BZX"},
+        {"symbol": "IEX", "exchange": "IEX"},
+        {"symbol": "UNKNOWN", "exchange": "UNKNOWN:X"},
     ]
 
 
@@ -63,6 +93,16 @@ def test_nasdaq_provider_wraps_transport_errors_with_provider_name() -> None:
         provider.fetch_listings()
 
 
+def test_nasdaq_provider_wraps_malformed_success_response() -> None:
+    malformed = """Ticker|Security Name|ETF\nAAPL|Apple Inc. - Common Stock|N\n"""
+    provider = NasdaqTraderProvider(
+        client=httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(200, text=malformed)))
+    )
+
+    with pytest.raises(ProviderError, match="nasdaq_trader.*symbol column"):
+        provider.fetch_listings()
+
+
 def test_yahoo_batch_returns_nonempty_download() -> None:
     class Ticker:
         def history(self, **_: object) -> pd.DataFrame:
@@ -98,3 +138,14 @@ def test_fred_provider_exposes_source_failure() -> None:
 
     with pytest.raises(ProviderError, match="fred.*500"):
         provider.fetch_series("DFF", observation_start=date(2026, 1, 1), observation_end=date(2026, 1, 2))
+
+
+def test_fred_provider_wraps_malformed_success_response_and_allows_empty_observations() -> None:
+    provider = FredProvider(
+        client=httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(200, json={})))
+    )
+
+    with pytest.raises(ProviderError, match="fred.*observations"):
+        provider.fetch_series("DFF")
+
+    assert parse_fred_observations({"observations": []}).empty

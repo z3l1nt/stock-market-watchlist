@@ -9,7 +9,9 @@ from market_watch.providers.base import ProviderError
 
 def parse_fred_observations(payload: Mapping[str, object]) -> pd.Series:
     """Return chronological, numeric FRED observations without missing values."""
-    observations = payload.get("observations", [])
+    if "observations" not in payload:
+        raise ValueError("FRED response does not contain observations")
+    observations = payload["observations"]
     if not isinstance(observations, list):
         raise ValueError("FRED observations must be a list")
     values: dict[pd.Timestamp, float] = {}
