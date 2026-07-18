@@ -1,9 +1,16 @@
 """Research-sleeve scoring and neutral, multi-horizon research views."""
 
 import math
+import re
 from collections.abc import Sequence
 
 from market_watch.models import HorizonView
+
+
+_TRADING_DIRECTIVE = re.compile(
+    r"\b(?:buy|sell|position|allocation|allocate)\b|买入|卖出|加仓|减仓|建仓|清仓|满仓|仓位|配置",
+    re.IGNORECASE,
+)
 
 
 class ResearchScorer:
@@ -55,7 +62,20 @@ def _copy_observations(observations: Sequence[str], name: str) -> list[str]:
     copied = list(observations)
     if not all(isinstance(item, str) and item.strip() for item in copied):
         raise ValueError(f"{name} must contain non-empty text observations")
+    if any(_TRADING_DIRECTIVE.search(item) for item in copied):
+        raise ValueError(f"{name} must not contain trading directives")
     return copied
+
+
+def _validated_confidence(confidence: float) -> float:
+    if (
+        not isinstance(confidence, (int, float))
+        or isinstance(confidence, bool)
+        or not math.isfinite(confidence)
+        or not 0 <= confidence <= 1
+    ):
+        raise ValueError("confidence must be a finite number between 0 and 1")
+    return float(confidence)
 
 
 def build_horizons(
@@ -63,6 +83,8 @@ def build_horizons(
     positives: Sequence[str],
     counterevidence: Sequence[str],
     risks: Sequence[str],
+    key_observations: Sequence[str],
+    confidence: float,
 ) -> list[HorizonView]:
     """Build the required neutral short, medium, and long research horizons."""
     if not isinstance(symbol, str) or not symbol.strip():
@@ -71,6 +93,8 @@ def build_horizons(
     positive_items = _copy_observations(positives, "positives")
     counter_items = _copy_observations(counterevidence, "counterevidence")
     risk_items = _copy_observations(risks, "risks")
+    observation_items = _copy_observations(key_observations, "key_observations")
+    validated_confidence = _validated_confidence(confidence)
     invalidation = [
         f"{symbol.strip()} key drivers fail to materialize or a material data conflict remains unresolved."
     ]
@@ -81,6 +105,8 @@ def build_horizons(
             counterevidence=counter_items.copy(),
             risks=risk_items.copy(),
             invalidation=invalidation.copy(),
+            key_observations=observation_items.copy(),
+            confidence=validated_confidence,
         )
         for horizon in ("short", "medium", "long")
     ]

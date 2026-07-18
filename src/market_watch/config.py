@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     alpha_daily_budget: int = Field(default=25, ge=1, le=25)
     output_dir: Path = Path("reports")
     cache_dir: Path = Path("data/cache")
-    weights: ScoreWeights = ScoreWeights()
+    weights: ScoreWeights = Field(default_factory=ScoreWeights)
     watchlist: tuple[str, ...] = (
         "INTC",
         "OUST",

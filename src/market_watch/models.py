@@ -42,6 +42,8 @@ class HorizonView(BaseModel):
     counterevidence: list[str]
     risks: list[str]
     invalidation: list[str]
+    key_observations: list[str]
+    confidence: float = Field(ge=0, le=1)
 
 
 class StockResearch(BaseModel):
@@ -49,7 +51,7 @@ class StockResearch(BaseModel):
     score: CandidateScore
     horizons: list[HorizonView]
     evidence: list[Evidence]
-    conflicts: list[Conflict] = []
+    conflicts: list[Conflict] = Field(default_factory=list)
 
 
 class MarketSnapshot(BaseModel):
@@ -66,4 +68,4 @@ class DailyReport(BaseModel):
     top_candidates: list[CandidateScore]
     focus: list[StockResearch]
     watchlist: list[StockResearch]
-    degraded_sources: list[str] = []
+    degraded_sources: list[str] = Field(default_factory=list)

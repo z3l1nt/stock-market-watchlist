@@ -69,15 +69,60 @@ def test_research_score_uses_the_complete_forty_point_budget_and_penalties() -> 
 
 def test_horizons_are_complete_neutral_and_do_not_share_mutable_lists() -> None:
     positives = ["Momentum improved"]
-    horizons = build_horizons("IBM", positives, ["Valuation elevated"], ["Event risk"])
+    horizons = build_horizons(
+        "IBM",
+        positives,
+        ["Valuation elevated"],
+        ["Event risk"],
+        ["Watch whether earnings estimates improve"],
+        confidence=0.7,
+    )
 
     assert [item.horizon for item in horizons] == ["short", "medium", "long"]
     assert all(
         item.positives and item.counterevidence and item.risks and item.invalidation
         for item in horizons
     )
+    assert all(
+        item.key_observations == ["Watch whether earnings estimates improve"] for item in horizons
+    )
+    assert all(item.confidence == 0.7 for item in horizons)
     assert all("buy" not in item.invalidation[0].lower() for item in horizons)
     positives.append("Changed after build")
     assert horizons[0].positives == ["Momentum improved"]
     horizons[0].risks.append("Unique risk")
     assert horizons[1].risks == ["Event risk"]
+
+
+@pytest.mark.parametrize(
+    ("field", "observation"),
+    [
+        ("positives", "Buy the shares now"),
+        ("counterevidence", "卖出 if the catalyst fails"),
+        ("risks", "Increase position after earnings"),
+        ("key_observations", "调整仓位 based on volatility"),
+    ],
+)
+def test_horizons_reject_trading_directives(field: str, observation: str) -> None:
+    fields = {
+        "positives": ["Momentum improved"],
+        "counterevidence": ["Valuation elevated"],
+        "risks": ["Event risk"],
+        "key_observations": ["Watch earnings estimates"],
+    }
+    fields[field] = [observation]
+
+    with pytest.raises(ValueError, match="trading directives"):
+        build_horizons("IBM", **fields, confidence=0.7)
+
+
+def test_horizons_validate_confidence() -> None:
+    with pytest.raises(ValueError, match="confidence"):
+        build_horizons(
+            "IBM",
+            ["Momentum improved"],
+            ["Valuation elevated"],
+            ["Event risk"],
+            ["Watch earnings estimates"],
+            confidence=float("nan"),
+        )
