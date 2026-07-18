@@ -1,7 +1,7 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field, computed_field
+from pydantic import BaseModel, Field, computed_field, model_validator
 
 
 class Evidence(BaseModel):
@@ -38,6 +38,7 @@ class CandidateScore(BaseModel):
 
 class HorizonView(BaseModel):
     horizon: Literal["short", "medium", "long"]
+    score: float | None = Field(default=None, ge=0, le=100)
     positives: list[str]
     counterevidence: list[str]
     risks: list[str]
@@ -52,6 +53,16 @@ class StockResearch(BaseModel):
     horizons: list[HorizonView]
     evidence: list[Evidence]
     conflicts: list[Conflict] = Field(default_factory=list)
+    core_drivers: list[str] = Field(default_factory=list)
+    deduction_reasons: list[str] = Field(default_factory=list)
+    score_change: float | None = None
+
+    @model_validator(mode="after")
+    def validate_horizons(self) -> "StockResearch":
+        horizon_names = [view.horizon for view in self.horizons]
+        if len(horizon_names) != 3 or set(horizon_names) != {"short", "medium", "long"}:
+            raise ValueError("horizons must contain exactly one short, medium, and long view")
+        return self
 
 
 class MarketSnapshot(BaseModel):
@@ -62,6 +73,12 @@ class MarketSnapshot(BaseModel):
     evidence: list[Evidence]
 
 
+class UpcomingEvent(BaseModel):
+    scheduled_at: datetime
+    title: str
+    impact: str
+
+
 class DailyReport(BaseModel):
     generated_at: datetime
     market: MarketSnapshot
@@ -69,3 +86,11 @@ class DailyReport(BaseModel):
     focus: list[StockResearch]
     watchlist: list[StockResearch]
     degraded_sources: list[str] = Field(default_factory=list)
+    report_date: date | None = None
+    market_thesis: str = ""
+    macro_impact_chain: list[str] = Field(default_factory=list)
+    scan_stats: dict[str, float | str] = Field(default_factory=dict)
+    economic_events: list[UpcomingEvent] = Field(default_factory=list)
+    earnings_events: list[UpcomingEvent] = Field(default_factory=list)
+    company_events: list[UpcomingEvent] = Field(default_factory=list)
+    methodology: list[str] = Field(default_factory=list)

@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 from pathlib import Path
+import re
 from unittest.mock import patch
 
 import pytest
@@ -12,6 +13,7 @@ from market_watch.models import (
     HorizonView,
     MarketSnapshot,
     StockResearch,
+    UpcomingEvent,
 )
 from market_watch.report import render_report
 
@@ -33,8 +35,10 @@ def _evidence(source: str, value: str, *, observed_at: datetime = OBSERVED) -> E
 
 
 def _horizon(name: str, confidence: float) -> HorizonView:
+    scores = {"short": 84, "medium": 80, "long": 81}
     return HorizonView(
         horizon=name,
+        score=scores[name],
         positives=[f"{name}有利证据"],
         counterevidence=[f"{name}反方证据"],
         risks=[f"{name}风险"],
@@ -55,6 +59,9 @@ def _stock(symbol: str = "NVDA") -> StockResearch:
     return StockResearch(
         symbol=symbol,
         score=score,
+        core_drivers=["AI 数据中心需求强"],
+        deduction_reasons=["估值与交易拥挤度偏高"],
+        score_change=2.5,
         horizons=[
             _horizon("short", 0.84),
             _horizon("medium", 0.80),
@@ -86,7 +93,31 @@ def _report(*, symbol: str = "NVDA", degraded: bool = True) -> DailyReport:
             metrics={"VIX": 17.4, "US 10Y": "4.18%", "市场宽度": "62%"},
             evidence=[market_evidence],
         ),
-        top_candidates=[stock.score],
+        report_date=NOW.date(),
+        market_thesis="收益率回落支持成长股，但就业数据与半导体拥挤度构成主要风险。",
+        macro_impact_chain=["美债收益率回落", "成长股估值压力缓和", "高久期板块相对受益"],
+        scan_stats={"扫描证券": 6124, "通过流动性筛选": 842, "深度复核": 20},
+        economic_events=[
+            UpcomingEvent(scheduled_at=NOW, title="美国零售销售", impact="影响利率预期")
+        ],
+        earnings_events=[
+            UpcomingEvent(scheduled_at=NOW, title="TSM 财报", impact="检验 AI 需求强度")
+        ],
+        company_events=[
+            UpcomingEvent(scheduled_at=NOW, title="NVDA 产品发布", impact="观察新品采用")
+        ],
+        methodology=["量化评分占 60%", "基本面与事件校验占 40%", "冲突会降低置信度"],
+        top_candidates=[
+            stock.score,
+            CandidateScore(
+                symbol="RISK",
+                quant=55,
+                research=20,
+                confidence=0.4,
+                vetoed=True,
+                veto_reason="关键财务数据无法交叉验证",
+            ),
+        ],
         focus=[stock],
         watchlist=[stock],
         degraded_sources=["Alpha Vantage rate limited"] if degraded else [],
@@ -100,19 +131,37 @@ def test_html_contains_complete_dashboard_research_and_disclosures(tmp_path: Pat
     required_text = (
         "美股晨报",
         "生成时间",
+        "报告日期 2026-07-18",
         "数据新鲜度",
         "谨慎偏多",
         "风险分",
+        "收益率回落支持成长股，但就业数据与半导体拥挤度构成主要风险。",
+        "宏观影响链",
+        "美债收益率回落",
+        "成长股估值压力缓和",
+        "全市场扫描",
+        "扫描证券",
+        "6124",
         "关键指标",
         "今日重点",
         "NVDA",
         "82",
         "量化 51/60",
         "基本面与事件 31/40",
+        "核心驱动",
+        "AI 数据中心需求强",
+        "扣分原因",
+        "估值与交易拥挤度偏高",
         "短线",
+        "周期评分 84/100",
         "中期",
+        "周期评分 80/100",
         "长期",
+        "周期评分 81/100",
         "自选股监控",
+        "较上期 +2.5",
+        "关键财务数据无法交叉验证",
+        "否决",
         "数据源降级",
         "Alpha Vantage rate limited",
         "数据矛盾",
@@ -125,6 +174,17 @@ def test_html_contains_complete_dashboard_research_and_disclosures(tmp_path: Pat
         "刷新延迟",
         "采用纳斯达克同一盘前时点口径：172.40",
         "评分影响 -2",
+        "https://example.test/quote",
+        "test-backend",
+        "未来事件日历",
+        "美国零售销售",
+        "TSM 财报",
+        "NVDA 产品发布",
+        "方法说明",
+        "量化评分占 60%",
+        "结论：",
+        "阅读方式：",
+        "局限：",
         "不构成投资、交易、税务或法律建议",
     )
     for text in required_text:
@@ -141,9 +201,50 @@ def test_untrusted_content_is_escaped_and_sensitive_assignments_are_redacted(
     tmp_path: Path,
 ) -> None:
     report = _report(symbol='<script>alert("x")</script>')
+    secrets = (
+        "basic-secret",
+        "bearer-secret",
+        "cookie-secret",
+        "csrf-secret",
+        "set-cookie-secret",
+        "api-secret",
+        "api-header-secret",
+        "access-secret",
+        "refresh-secret",
+        "oauth-secret",
+        "client-secret",
+        "stock-secret",
+        "realm=private",
+        "scope=all",
+        "Path=/",
+        "HttpOnly",
+        "Secure",
+    )
     report.degraded_sources = [
-        '<img src=x onerror=alert(1)> api_key="super-secret"; Cookie: session=raw-cookie; '
-        "Authorization: Bearer bearer-secret"
+        '<img src=x onerror=alert(1)> api_key="api-secret"',
+        "Authorization: Basic basic-secret; realm=private",
+        "Authorization=Bearer bearer-secret; scope=all",
+        "Cookie: session=cookie-secret; csrftoken=csrf-secret; Path=/",
+        "Set-Cookie=session=set-cookie-secret; HttpOnly; Secure",
+        "X-API-Key: api-header-secret",
+        "access_token='access-secret' refresh-token=refresh-secret",
+        "oauth_token: oauth-secret client_secret = client-secret",
+    ]
+    unsafe_evidence = report.focus[0].evidence[0]
+    report.focus[0].evidence = [
+        unsafe_evidence.model_copy(
+            update={
+                "url": "https://user:url-password@example.test/private",
+                "value": "client_secret=stock-secret",
+            }
+        ),
+        unsafe_evidence.model_copy(
+            update={"url": "https://example.test/?access_token=query-secret"}
+        ),
+        unsafe_evidence.model_copy(update={"url": "javascript:script-secret"}),
+        unsafe_evidence.model_copy(
+            update={"url": "https://example.test/#oauth_token=fragment-secret"}
+        ),
     ]
 
     html = render_report(report, TEMPLATE_DIR, tmp_path / "safe.html").read_text(encoding="utf-8")
@@ -151,9 +252,13 @@ def test_untrusted_content_is_escaped_and_sensitive_assignments_are_redacted(
     assert '<script>alert("x")</script>' not in html
     assert "&lt;script&gt;alert" in html
     assert "<img src=x" not in html
-    assert "super-secret" not in html
-    assert "raw-cookie" not in html
-    assert "bearer-secret" not in html
+    for secret in secrets:
+        assert secret not in html
+    assert "url-password" not in html
+    assert "query-secret" not in html
+    assert "script-secret" not in html
+    assert "fragment-secret" not in html
+    assert "来源 URL 因安全策略已隐藏" in html
     assert "[已隐藏]" in html
 
 
@@ -177,7 +282,6 @@ def test_mobile_single_file_style_contract(tmp_path: Path) -> None:
 
     assert '<metaname="viewport"content="width=device-width,initial-scale=1">' in compact
     assert "box-sizing:border-box" in compact
-    assert "overflow-x:hidden" in compact
     assert ".table-scroll" in html
     assert "overflow-x: auto" in html
     assert "@media (max-width: 520px)" in html
@@ -187,3 +291,16 @@ def test_mobile_single_file_style_contract(tmp_path: Path) -> None:
     assert "<link" not in html.lower()
     assert "aria-label=\"风险分 68/100\"" in html
     assert "风险分越高表示当前市场不确定性越高" in html
+
+    style = re.search(r"<style>(.*?)</style>", html, flags=re.DOTALL)
+    assert style is not None
+    overflow_owners = {
+        selector.strip()
+        for selector, declarations in re.findall(r"([^{}]+)\{([^{}]*)\}", style.group(1))
+        if re.search(r"overflow-x\s*:", declarations)
+    }
+    assert overflow_owners == {".table-scroll"}
+    assert "overflow-x:hidden" not in compact
+    for selector, declarations in re.findall(r"([^{}]+)\{([^{}]*)\}", style.group(1)):
+        if selector.strip() in {"html", "body", "html, body", ".page", "*"}:
+            assert not re.search(r"overflow(?:-x)?\s*:\s*hidden", declarations)

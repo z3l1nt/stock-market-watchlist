@@ -1,9 +1,10 @@
 import os
 import re
 import tempfile
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qsl, urlsplit
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 from markupsafe import Markup
@@ -11,26 +12,69 @@ from markupsafe import Markup
 from market_watch.models import DailyReport
 
 
-_SENSITIVE_ASSIGNMENT = re.compile(
-    r"\b(api[_-]?key|access[_-]?token|authorization|cookie|set-cookie)\b"
-    r"\s*[:=]\s*(?:bearer\s+)?(?:\"[^\"]*\"|'[^']*'|[^\s;,]+)",
+_SENSITIVE_HEADER = re.compile(
+    r"\b(?P<label>authorization|proxy-authorization|cookie|set-cookie)\b"
+    r"\s*[:=]\s*[^\r\n]*",
     flags=re.IGNORECASE,
 )
+_SENSITIVE_ASSIGNMENT = re.compile(
+    r"\b(?P<label>(?:x[-_])?api[-_]?key|access[-_]?token|refresh[-_]?token|"
+    r"oauth[-_]?token|id[-_]?token|client[-_]?secret|secret[-_]?access[-_]?key)\b"
+    r"\s*[:=]\s*(?:\"[^\"]*\"|'[^']*'|[^\s;,&]+)",
+    flags=re.IGNORECASE,
+)
+_SENSITIVE_QUERY_KEYS = {
+    "api_key",
+    "apikey",
+    "x_api_key",
+    "access_token",
+    "refresh_token",
+    "oauth_token",
+    "id_token",
+    "client_secret",
+    "secret_access_key",
+}
 
 
 def _redact_sensitive(value: Any) -> Any:
     if not isinstance(value, str):
         return value
-    redacted = _SENSITIVE_ASSIGNMENT.sub(
-        lambda match: f"{match.group(1)}=[已隐藏]", str(value)
+    if isinstance(value, Markup):
+        return value
+    redacted = _SENSITIVE_HEADER.sub(
+        lambda match: f"{match.group('label')}=[已隐藏]", value
     )
-    return Markup(redacted) if isinstance(value, Markup) else redacted
+    return _SENSITIVE_ASSIGNMENT.sub(
+        lambda match: f"{match.group('label')}=[已隐藏]", redacted
+    )
 
 
 def _format_datetime(value: datetime) -> str:
     if value.tzinfo is None:
         value = value.replace(tzinfo=timezone.utc)
     return value.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+
+
+def _format_date(value: date | datetime) -> str:
+    return value.strftime("%Y-%m-%d")
+
+
+def _safe_url(value: str | None) -> str | None:
+    if not value:
+        return None
+    parsed = urlsplit(value)
+    if parsed.scheme.lower() not in {"http", "https"} or not parsed.netloc:
+        return None
+    if parsed.username is not None or parsed.password is not None:
+        return None
+    parameter_keys = {
+        key.lower().replace("-", "_")
+        for parameters in (parsed.query, parsed.fragment)
+        for key, _ in parse_qsl(parameters)
+    }
+    if parameter_keys & _SENSITIVE_QUERY_KEYS:
+        return None
+    return value
 
 
 def _freshness(value: datetime, generated_at: datetime) -> str:
@@ -72,8 +116,10 @@ def render_report(report: DailyReport, template_dir: Path, output: Path) -> Path
         finalize=_redact_sensitive,
     )
     environment.filters["datetime"] = _format_datetime
+    environment.filters["date"] = _format_date
     environment.filters["number"] = _format_number
     environment.globals["freshness"] = _freshness
+    environment.globals["safe_url"] = _safe_url
     html = environment.get_template("daily_report.html.j2").render(report=report)
 
     output.parent.mkdir(parents=True, exist_ok=True)

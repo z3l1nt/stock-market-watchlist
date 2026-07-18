@@ -29,7 +29,7 @@
     }
 
     *, *::before, *::after { box-sizing: border-box; }
-    html, body { max-width: 100%; overflow-x: hidden; }
+    html, body { max-width: 100%; }
     body {
       margin: 0;
       background: var(--canvas);
@@ -66,6 +66,8 @@
     .badge { display: inline-flex; align-items: center; border-radius: 999px; padding: 4px 9px; font-size: 11px; font-weight: 700; }
     .badge-light { color: #27405f; background: #e9eef5; }
     .badge-good { color: var(--green); background: var(--green-soft); }
+    .badge-danger { color: var(--danger); background: var(--danger-soft); }
+    .thesis { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, .18); font-size: 13px; }
     .metrics, .focus-grid, .horizon-grid { display: grid; gap: 10px; min-width: 0; }
     .metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 14px 0 20px; }
     .metric { min-width: 0; padding: 12px; background: #f7f9fb; border: 1px solid var(--line); border-radius: 12px; }
@@ -83,6 +85,12 @@
     .total-score { color: var(--green); font-size: 25px; font-weight: 850; line-height: 1; text-align: right; }
     .total-score small { display: block; margin-top: 4px; color: var(--muted); font-size: 10px; font-weight: 600; }
     .components { color: var(--muted); font-size: 12px; }
+    .list-grid, .event-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .detail-list { min-width: 0; padding: 11px; border: 1px solid var(--line); border-radius: 11px; background: #f8fafc; font-size: 12px; }
+    .detail-list h4 { margin-bottom: 5px; }
+    .impact-chain { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+    .impact-step { padding: 8px 10px; border-radius: 10px; background: var(--blue-soft); color: var(--blue); font-size: 12px; font-weight: 700; }
+    .impact-arrow { color: var(--muted); }
     .horizon-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 13px; }
     .horizon { min-width: 0; border-radius: 11px; padding: 11px; }
     .horizon.short { color: var(--blue); background: var(--blue-soft); }
@@ -105,6 +113,15 @@
     .source-list { display: grid; gap: 7px; }
     .source-item { padding: 10px; border: 1px solid var(--line); border-radius: 10px; font-size: 12px; }
     .source-item time { color: var(--muted); }
+    .source-meta { color: var(--muted); font-size: 11px; }
+    .source-url { display: block; overflow-wrap: anywhere; }
+    .reading-guide { margin-top: 12px; padding: 12px 14px; border-left: 4px solid #6692cf; background: #f3f7fd; border-radius: 0 10px 10px 0; }
+    .reading-guide p { margin-bottom: 4px; font-size: 12px; }
+    .event-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .event-card { min-width: 0; padding: 13px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+    .event-card h3 { font-size: 15px; }
+    .event-item { padding: 8px 0; border-top: 1px solid var(--line); font-size: 12px; }
+    .event-item:first-of-type { border-top: 0; }
     .empty { color: var(--muted); font-size: 13px; }
     .disclaimer {
       position: fixed;
@@ -128,6 +145,7 @@
       .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .focus-grid, .horizon-grid { grid-template-columns: 1fr; }
       .conflict-grid { grid-template-columns: 1fr; }
+      .list-grid, .event-grid { grid-template-columns: 1fr; }
       .section-heading { align-items: start; }
     }
   </style>
@@ -155,11 +173,26 @@
   {% macro horizon_card(horizon) -%}
   <div class="horizon {{ horizon.horizon }}">
     <h4>{% if horizon.horizon == "short" %}短线{% elif horizon.horizon == "medium" %}中期{% else %}长期{% endif %} · {{ (horizon.confidence * 100)|round|int }}% 置信度</h4>
+    <p class="horizon-label">周期评分 {% if horizon.score is not none %}{{ horizon.score|number }}/100{% else %}暂无{% endif %}</p>
     <p><span class="horizon-label">有利：</span>{{ horizon.positives|join("；") or "暂无" }}</p>
     <p><span class="horizon-label">反方：</span>{{ horizon.counterevidence|join("；") or "暂无" }}</p>
     <p><span class="horizon-label">风险：</span>{{ horizon.risks|join("；") or "暂无" }}</p>
     <p><span class="horizon-label">关键观察：</span>{{ horizon.key_observations|join("；") or "暂无" }}</p>
     <p><span class="horizon-label">失效条件：</span>{{ horizon.invalidation|join("；") or "暂无" }}</p>
+  </div>
+  {%- endmacro %}
+
+  {% macro evidence_panel(items, title="证据与来源追溯") -%}
+  <div class="source-list">
+    <h4>{{ title }}</h4>
+    {% for item in items %}
+    <div class="source-item">
+      <b>{{ item.source }}</b> · {{ item.claim }}：{{ item.value }}
+      <div class="source-meta"><time>{{ item.observed_at|datetime }}</time> · 后端 {{ item.backend }} · {{ freshness(item.observed_at, report.generated_at) }}</div>
+      {% set source_url = safe_url(item.url) %}
+      {% if source_url %}<a class="source-url" href="{{ source_url }}" rel="noreferrer noopener">{{ source_url }}</a>{% elif item.url %}<span class="source-meta">来源 URL 因安全策略已隐藏</span>{% endif %}
+    </div>
+    {% else %}<p class="empty">暂无可追溯证据。</p>{% endfor %}
   </div>
   {%- endmacro %}
 
@@ -169,7 +202,7 @@
         <div class="eyebrow">US MARKET WATCH</div>
         <h1>美股晨报</h1>
       </div>
-      <div class="timestamp">生成时间<strong>{{ report.generated_at|datetime }}</strong></div>
+      <div class="timestamp">报告日期 {{ (report.report_date or report.generated_at)|date }}<strong>生成时间 {{ report.generated_at|datetime }}</strong></div>
     </header>
 
     <section class="hero" aria-labelledby="market-status">
@@ -182,6 +215,7 @@
         <div class="risk-fill"></div>
       </div>
       <p class="chart-explainer">风险分越高表示当前市场不确定性越高；该刻度用于比较当日环境，不代表收益预测。</p>
+      <p class="thesis"><b>一句话市场结论：</b>{{ report.market_thesis or "暂无明确结论；请结合下方证据与数据新鲜度阅读。" }}</p>
     </section>
 
     <div class="freshness" aria-label="数据新鲜度">
@@ -196,6 +230,23 @@
       <ul>{% for item in report.degraded_sources %}<li>{{ item }}</li>{% endfor %}</ul>
     </section>
     {% endif %}
+
+    <section class="section" aria-labelledby="macro-title">
+      <div class="section-heading"><h2 id="macro-title">宏观影响链</h2><span class="section-note">从驱动因素到市场传导</span></div>
+      {% if report.macro_impact_chain %}
+      <div class="impact-chain">
+        {% for step in report.macro_impact_chain %}<span class="impact-step">{{ step }}</span>{% if not loop.last %}<span class="impact-arrow" aria-hidden="true">→</span>{% endif %}{% endfor %}
+      </div>
+      {% else %}<div class="card empty">暂无可验证的宏观影响链。</div>{% endif %}
+    </section>
+
+    <section class="section" aria-labelledby="scan-title">
+      <div class="section-heading"><h2 id="scan-title">全市场扫描</h2><span class="section-note">筛选漏斗与覆盖范围</span></div>
+      <div class="metrics">
+        {% for name, value in report.scan_stats.items() %}<div class="metric"><span>{{ name }}</span><strong>{{ value }}</strong></div>
+        {% else %}<p class="empty">暂无扫描统计。</p>{% endfor %}
+      </div>
+    </section>
 
     <section class="section" aria-labelledby="metrics-title">
       <div class="section-heading"><h2 id="metrics-title">关键指标</h2><span class="section-note">同一报告时点</span></div>
@@ -215,13 +266,19 @@
         {% for stock in report.focus %}
         <article class="card">
           <div class="stock-head">
-            <div><div class="stock-symbol">{{ stock.symbol }}</div><span class="badge badge-good">{{ (stock.score.confidence * 100)|round|int }}% 置信度</span></div>
+            <div><div class="stock-symbol">{{ stock.symbol }}</div><span class="badge badge-good">{{ (stock.score.confidence * 100)|round|int }}% 置信度</span>{% if stock.score.vetoed %} <span class="badge badge-danger">否决</span>{% endif %}</div>
             <div class="total-score">{{ stock.score.total|number }}<small>综合分 / 100</small></div>
           </div>
           <p class="components">量化 {{ stock.score.quant|number }}/60 · 基本面与事件 {{ stock.score.research|number }}/40</p>
+          {% if stock.score.vetoed %}<p class="danger"><b>否决原因：</b>{{ stock.score.veto_reason or "未提供" }}</p>{% endif %}
+          <div class="list-grid">
+            <div class="detail-list"><h4>核心驱动</h4><ul>{% for item in stock.core_drivers %}<li>{{ item }}</li>{% else %}<li>暂无已验证驱动。</li>{% endfor %}</ul></div>
+            <div class="detail-list"><h4>扣分原因</h4><ul>{% for item in stock.deduction_reasons %}<li>{{ item }}</li>{% else %}<li>暂无明确扣分项。</li>{% endfor %}</ul></div>
+          </div>
           <div class="horizon-grid">
             {% for horizon in stock.horizons %}{{ horizon_card(horizon) }}{% endfor %}
           </div>
+          {{ evidence_panel(stock.evidence) }}
           {% for conflict in stock.conflicts %}{{ conflict_panel(conflict) }}{% endfor %}
         </article>
         {% else %}<div class="card empty">今日没有满足规则的重点标的，不为凑数放宽筛选标准。</div>{% endfor %}
@@ -230,13 +287,18 @@
 
     <section class="section" aria-labelledby="ranking-title">
       <div class="section-heading"><h2 id="ranking-title">候选排名</h2><span class="section-note">横向滑动查看完整表格</span></div>
+      <div class="reading-guide">
+        <p><b>结论：</b>排名用于确定研究优先级；否决标的即使分数较高也不进入最终重点名单。</p>
+        <p><b>阅读方式：</b>先比较总分，再检查 60/40 分项、置信度和否决状态。</p>
+        <p><b>局限：</b>分数依赖报告时点的数据与验证质量，不是收益预测或交易指令。</p>
+      </div>
       <div class="card table-scroll" tabindex="0" aria-label="候选排名表，可横向滚动">
         <table>
-          <thead><tr><th>排名</th><th>标的</th><th>总分</th><th>量化 / 60</th><th>校验 / 40</th><th>置信度</th></tr></thead>
+          <thead><tr><th>排名</th><th>标的</th><th>总分</th><th>量化 / 60</th><th>校验 / 40</th><th>置信度</th><th>状态</th></tr></thead>
           <tbody>
             {% for candidate in report.top_candidates %}
-            <tr><td>{{ loop.index }}</td><td><b>{{ candidate.symbol }}</b></td><td>{{ candidate.total|number }}</td><td>{{ candidate.quant|number }}</td><td>{{ candidate.research|number }}</td><td>{{ (candidate.confidence * 100)|round|int }}%</td></tr>
-            {% else %}<tr><td colspan="6">暂无合格候选。</td></tr>{% endfor %}
+            <tr><td>{{ loop.index }}</td><td><b>{{ candidate.symbol }}</b></td><td>{{ candidate.total|number }}</td><td>{{ candidate.quant|number }}</td><td>{{ candidate.research|number }}</td><td>{{ (candidate.confidence * 100)|round|int }}%</td><td>{% if candidate.vetoed %}<span class="badge badge-danger">否决</span> {{ candidate.veto_reason or "未提供原因" }}{% else %}<span class="badge badge-good">通过</span>{% endif %}</td></tr>
+            {% else %}<tr><td colspan="7">暂无合格候选。</td></tr>{% endfor %}
           </tbody>
         </table>
       </div>
@@ -247,20 +309,43 @@
       {% for stock in report.watchlist %}
       <article class="card">
         <div class="stock-head">
-          <div class="stock-symbol">{{ stock.symbol }}</div>
+          <div><div class="stock-symbol">{{ stock.symbol }}</div>{% if stock.score.vetoed %}<span class="badge badge-danger">否决</span>{% endif %}</div>
           <div class="total-score">{{ stock.score.total|number }}<small>综合分 / 100</small></div>
         </div>
-        <p class="components">量化 {{ stock.score.quant|number }}/60 · 基本面与事件 {{ stock.score.research|number }}/40 · 置信度 {{ (stock.score.confidence * 100)|round|int }}%</p>
+        <p class="components">量化 {{ stock.score.quant|number }}/60 · 基本面与事件 {{ stock.score.research|number }}/40 · 置信度 {{ (stock.score.confidence * 100)|round|int }}%{% if stock.score_change is not none %} · 较上期 {% if stock.score_change >= 0 %}+{% endif %}{{ stock.score_change|number }}{% endif %}</p>
+        {% if stock.score.vetoed %}<p class="danger"><b>否决原因：</b>{{ stock.score.veto_reason or "未提供" }}</p>{% endif %}
+        <div class="list-grid">
+          <div class="detail-list"><h4>核心驱动</h4><ul>{% for item in stock.core_drivers %}<li>{{ item }}</li>{% else %}<li>暂无已验证驱动。</li>{% endfor %}</ul></div>
+          <div class="detail-list"><h4>扣分原因</h4><ul>{% for item in stock.deduction_reasons %}<li>{{ item }}</li>{% else %}<li>暂无明确扣分项。</li>{% endfor %}</ul></div>
+        </div>
+        {{ evidence_panel(stock.evidence) }}
         {% for conflict in stock.conflicts %}{{ conflict_panel(conflict) }}{% endfor %}
       </article>
       {% else %}<div class="card empty">自选股列表为空。</div>{% endfor %}
+    </section>
+
+    <section class="section" aria-labelledby="events-title">
+      <div class="section-heading"><h2 id="events-title">未来事件日历</h2><span class="section-note">经济数据 · 财报 · 公司事件</span></div>
+      <div class="event-grid">
+        {% for title, events in [("经济数据", report.economic_events), ("财报", report.earnings_events), ("公司事件", report.company_events)] %}
+        <div class="event-card"><h3>{{ title }}</h3>
+          {% for event in events %}<div class="event-item"><time>{{ event.scheduled_at|datetime }}</time><br><b>{{ event.title }}</b><br>{{ event.impact }}</div>
+          {% else %}<p class="empty">暂无已验证事件。</p>{% endfor %}
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="method-title">
+      <div class="section-heading"><h2 id="method-title">方法说明</h2><span class="section-note">评分口径与限制</span></div>
+      <div class="card"><ul>{% for item in report.methodology %}<li>{{ item }}</li>{% else %}<li>暂无补充方法说明。</li>{% endfor %}</ul></div>
     </section>
 
     <section class="section" aria-labelledby="sources-title">
       <div class="section-heading"><h2 id="sources-title">数据来源与时间戳</h2><span class="section-note">用于追溯数据口径</span></div>
       <div class="card source-list">
         {% for item in report.market.evidence %}
-        <div class="source-item"><b>{{ item.source }}</b> · {{ item.claim }}：{{ item.value }}<br><time>{{ item.observed_at|datetime }} · {{ freshness(item.observed_at, report.generated_at) }}</time></div>
+        <div class="source-item"><b>{{ item.source }}</b> · {{ item.claim }}：{{ item.value }}<br><span class="source-meta"><time>{{ item.observed_at|datetime }}</time> · 后端 {{ item.backend }} · {{ freshness(item.observed_at, report.generated_at) }}</span>{% set source_url = safe_url(item.url) %}{% if source_url %}<a class="source-url" href="{{ source_url }}" rel="noreferrer noopener">{{ source_url }}</a>{% elif item.url %}<span class="source-meta">来源 URL 因安全策略已隐藏</span>{% endif %}</div>
         {% else %}<p class="empty">市场证据列表为空。</p>{% endfor %}
       </div>
     </section>
