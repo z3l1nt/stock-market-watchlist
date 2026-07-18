@@ -22,6 +22,16 @@ _ASSIGNMENT = re.compile(
     r"\s*[:=]\s*(?:\"[^\"]*\"|'[^']*'|[^\s;,&]+)",
     flags=re.IGNORECASE,
 )
+_POWERSHELL_ENV_ASSIGNMENT = re.compile(
+    r"(?P<prefix>\$env:\s*(?P<label>[a-z][a-z0-9_.-]*)\s*=\s*)"
+    r"(?:\"[^\"]*\"|'[^']*'|[^\s;,&]+)",
+    flags=re.IGNORECASE,
+)
+_QUOTED_PROPERTY = re.compile(
+    r'(?P<prefix>"(?P<label>[a-z][a-z0-9_.-]*)"\s*:\s*)'
+    r'(?P<value>"(?:\\.|[^"\\])*"|[^,}\r\n]+)',
+    flags=re.IGNORECASE,
+)
 _SENSITIVE_LABEL_SUFFIXES = (
     "api_key",
     "apikey",
@@ -31,6 +41,9 @@ _SENSITIVE_LABEL_SUFFIXES = (
     "access_key_id",
     "password",
     "passwd",
+    "authorization",
+    "cookie",
+    "set_cookie",
 )
 
 
@@ -42,6 +55,8 @@ def _redact_sensitive(value: Any) -> Any:
     redacted = _SENSITIVE_HEADER.sub(
         lambda match: f"{match.group('label')}=[已隐藏]", value
     )
+    redacted = _POWERSHELL_ENV_ASSIGNMENT.sub(_redact_structured_assignment, redacted)
+    redacted = _QUOTED_PROPERTY.sub(_redact_structured_assignment, redacted)
     return _ASSIGNMENT.sub(_redact_assignment, redacted)
 
 
@@ -57,6 +72,12 @@ def _redact_assignment(match: re.Match[str]) -> str:
     label = match.group("label")
     if _is_sensitive_label(label):
         return f"{label}=[已隐藏]"
+    return match.group(0)
+
+
+def _redact_structured_assignment(match: re.Match[str]) -> str:
+    if _is_sensitive_label(match.group("label")):
+        return f"{match.group('prefix')}[已隐藏]"
     return match.group(0)
 
 

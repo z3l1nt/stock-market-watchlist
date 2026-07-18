@@ -258,6 +258,14 @@ def test_untrusted_content_is_escaped_and_sensitive_assignments_are_redacted(
         "oauth-access-secret",
         "prefixed-refresh-secret",
         "prefixed-client-secret",
+        "powershell-secret",
+        "powershell-tail",
+        "aws-ps-secret",
+        "aws-ps-tail",
+        "json-secret",
+        "json-tail",
+        "refresh-json-secret",
+        "refresh-json-tail",
     )
     report.degraded_sources = [
         '<img src=x onerror=alert(1)> api_key="api-secret"',
@@ -274,6 +282,10 @@ def test_untrusted_content_is_escaped_and_sensitive_assignments_are_redacted(
         "OAUTH_ACCESS_TOKEN=oauth-access-secret",
         "MY_APP_REFRESH_TOKEN=prefixed-refresh-secret",
         "SERVICE_CLIENT_SECRET=prefixed-client-secret",
+        "$env:OPENAI_API_KEY='powershell-secret;powershell-tail'",
+        '$env:AWS_SECRET_ACCESS_KEY = "aws-ps-secret;aws-ps-tail"',
+        '"ALPHA_VANTAGE_API_KEY": "json-secret,json-tail"',
+        '"SERVICE_REFRESH_TOKEN": "refresh-json-secret;refresh-json-tail"',
     ]
     unsafe_evidence = report.focus[0].evidence[0]
     report.focus[0].evidence = [
@@ -309,6 +321,13 @@ def test_untrusted_content_is_escaped_and_sensitive_assignments_are_redacted(
     assert "namespaced-query-secret" not in html
     assert "来源 URL 因安全策略已隐藏" in html
     assert "[已隐藏]" in html
+    for label in (
+        "OPENAI_API_KEY",
+        "AWS_SECRET_ACCESS_KEY",
+        "ALPHA_VANTAGE_API_KEY",
+        "SERVICE_REFRESH_TOKEN",
+    ):
+        assert label in html
 
 
 def test_render_is_atomic_when_replacement_fails(tmp_path: Path) -> None:
@@ -353,3 +372,11 @@ def test_mobile_single_file_style_contract(tmp_path: Path) -> None:
     for selector, declarations in re.findall(r"([^{}]+)\{([^{}]*)\}", style.group(1)):
         if selector.strip() in {"html", "body", "html, body", ".page", "*"}:
             assert not re.search(r"overflow(?:-x)?\s*:\s*hidden", declarations)
+
+
+def test_events_without_provenance_are_visibly_unverified(tmp_path: Path) -> None:
+    html = render_report(_report(), TEMPLATE_DIR, tmp_path / "events.html").read_text(
+        encoding="utf-8"
+    )
+
+    assert html.count("来源未核验") == 2

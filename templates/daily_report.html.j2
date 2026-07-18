@@ -350,7 +350,7 @@
         {% for title, events in [("经济数据", report.economic_events), ("财报", report.earnings_events), ("公司事件", report.company_events)] %}
         <div class="event-card"><h3>{{ title }}</h3>
           {% for event in events %}<div class="event-item"><time>{{ event.scheduled_at|datetime }}</time><br><b>{{ event.title }}</b><br>{{ event.impact }}
-            {% if event.source or event.observed_at or event.retrieved_at or event.backend %}<div class="source-meta">来源 {{ event.source or "未记录" }}{% if event.observed_at %} · 数据时间 {{ event.observed_at|datetime }}{% endif %}{% if event.retrieved_at %} · 抓取时间 {{ event.retrieved_at|datetime }}{% endif %}{% if event.backend %} · 后端 {{ event.backend }}{% endif %}</div>{% endif %}
+            {% if event.source or event.observed_at or event.retrieved_at or event.backend %}<div class="source-meta">来源 {{ event.source or "未记录" }}{% if event.observed_at %} · 数据时间 {{ event.observed_at|datetime }}{% endif %}{% if event.retrieved_at %} · 抓取时间 {{ event.retrieved_at|datetime }}{% endif %}{% if event.backend %} · 后端 {{ event.backend }}{% endif %}</div>{% else %}<div class="source-meta">来源未核验</div>{% endif %}
             {% set event_url = safe_url(event.url) %}{% if event_url %}<a class="source-url" href="{{ event_url }}" rel="noreferrer noopener">{{ event_url }}</a>{% elif event.url %}<span class="source-meta">来源 URL 因安全策略已隐藏</span>{% endif %}
           </div>
           {% else %}<p class="empty">暂无已验证事件。</p>{% endfor %}
