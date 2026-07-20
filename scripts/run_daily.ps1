@@ -16,7 +16,7 @@ function Test-MarketWatchPython {
         return $false
     }
     try {
-        & $Executable -c 'import market_watch.cli' *> $null
+        & $Executable -c 'import sys, market_watch.cli; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)' *> $null
         return $LASTEXITCODE -eq 0
     } catch { return $false }
 }

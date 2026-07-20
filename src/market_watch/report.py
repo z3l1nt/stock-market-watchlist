@@ -45,6 +45,8 @@ _SENSITIVE_LABEL_SUFFIXES = (
     "cookie",
     "set_cookie",
 )
+_CAMEL_ACRONYM_BOUNDARY = re.compile(r"(?<=[A-Z])(?=[A-Z][a-z])")
+_CAMEL_WORD_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
 
 
 def _redact_sensitive(value: Any) -> Any:
@@ -61,11 +63,26 @@ def _redact_sensitive(value: Any) -> Any:
 
 
 def _is_sensitive_label(label: str) -> bool:
-    normalized = re.sub(r"[.\-]+", "_", label).lower()
+    normalized = _CAMEL_ACRONYM_BOUNDARY.sub("_", label)
+    normalized = _CAMEL_WORD_BOUNDARY.sub("_", normalized)
+    normalized = re.sub(r"[.\-]+", "_", normalized).lower()
     return any(
         normalized == suffix or normalized.endswith(f"_{suffix}")
         for suffix in _SENSITIVE_LABEL_SUFFIXES
     )
+
+
+def _redact_sensitive_data(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {
+            key: "[已隐藏]"
+            if _is_sensitive_label(str(key))
+            else _redact_sensitive_data(item)
+            for key, item in value.items()
+        }
+    if isinstance(value, list):
+        return [_redact_sensitive_data(item) for item in value]
+    return _redact_sensitive(value)
 
 
 def _redact_assignment(match: re.Match[str]) -> str:
@@ -152,7 +169,10 @@ def render_report(report: DailyReport, template_dir: Path, output: Path) -> Path
     environment.filters["number"] = _format_number
     environment.globals["freshness"] = _freshness
     environment.globals["safe_url"] = _safe_url
-    html = environment.get_template("daily_report.html.j2").render(report=report)
+    safe_report = DailyReport.model_validate(
+        _redact_sensitive_data(report.model_dump(mode="python"))
+    )
+    html = environment.get_template("daily_report.html.j2").render(report=safe_report)
 
     output.parent.mkdir(parents=True, exist_ok=True)
     temporary_path: Path | None = None

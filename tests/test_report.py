@@ -330,6 +330,28 @@ def test_untrusted_content_is_escaped_and_sensitive_assignments_are_redacted(
         assert label in html
 
 
+def test_camel_case_secrets_in_allowed_fields_and_urls_are_redacted(tmp_path: Path) -> None:
+    report = _report()
+    field_sentinel = "synthetic-field-value"
+    metric_sentinel = "synthetic-metric-value"
+    query_sentinel = "synthetic-query-value"
+    report.market_thesis = f'clientSecret="{field_sentinel}"'
+    report.market.metrics["accessToken"] = metric_sentinel
+    report.focus[0].evidence[0] = report.focus[0].evidence[0].model_copy(
+        update={"url": f"https://example.test/quote?accessToken={query_sentinel}"}
+    )
+
+    html = render_report(report, TEMPLATE_DIR, tmp_path / "camel-safe.html").read_text(
+        encoding="utf-8"
+    )
+
+    for sentinel in (field_sentinel, metric_sentinel, query_sentinel):
+        assert sentinel not in html
+    assert "clientSecret=[" in html
+    assert "accessToken" in html
+    assert "accessToken=" not in html
+
+
 def test_render_is_atomic_when_replacement_fails(tmp_path: Path) -> None:
     target = tmp_path / "daily.html"
     target.write_text("previous complete report", encoding="utf-8")

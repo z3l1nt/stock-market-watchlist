@@ -1,5 +1,7 @@
 import json
 import os
+import shutil
+import subprocess
 from datetime import date, datetime, timezone
 from pathlib import Path
 
@@ -94,6 +96,23 @@ def test_runtime_provider_refuses_secret_bearing_json_without_echoing_secret(
 
     assert "sensitive" in str(raised.value)
     assert "do-not-leak-this-value" not in str(raised.value)
+
+
+def test_runtime_provider_refuses_camel_case_secret_in_allowed_field_without_echo(
+    tmp_path: Path,
+) -> None:
+    sentinel = "synthetic-client-value"
+    source = tmp_path / "daily_report.json"
+    payload = _report().model_dump(mode="json")
+    payload["market"]["metrics"]["accessToken"] = sentinel
+    assert DailyReport.model_validate(payload).market.metrics["accessToken"] == sentinel
+    source.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(PreparedReportError) as raised:
+        RuntimeProviders(source).build_report_data()
+
+    assert "sensitive" in str(raised.value)
+    assert sentinel not in str(raised.value)
 
 
 def test_runtime_provider_refuses_invalid_utf8_clearly(tmp_path: Path) -> None:
@@ -259,6 +278,7 @@ def test_run_script_has_safe_runtime_selection_and_argument_forwarding() -> None
         "Push-Location",
         "Pop-Location",
         "catch { return $false }",
+        "sys.version_info >= (3, 11)",
     )
     for text in required:
         assert text in content
@@ -266,3 +286,44 @@ def test_run_script_has_safe_runtime_selection_and_argument_forwarding() -> None
     assert "api_key" not in content.lower()
     assert "token=" not in content.lower()
     assert os.linesep or content
+
+
+def test_run_script_works_from_arbitrary_cwd_and_propagates_child_exit_code(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    powershell = shutil.which("powershell.exe")
+    if powershell is None:
+        pytest.skip("Windows PowerShell is unavailable")
+
+    source_script = Path(__file__).parents[1] / "scripts" / "run_daily.ps1"
+    project_root = tmp_path / "project"
+    copied_script = project_root / "scripts" / "run_daily.ps1"
+    copied_script.parent.mkdir(parents=True)
+    copied_script.write_text(source_script.read_text(encoding="utf-8"), encoding="utf-8")
+
+    capture = tmp_path / "child-invocation.txt"
+    fake_python = tmp_path / "fake-python.cmd"
+    fake_python.write_text(
+        "@echo off\n"
+        'if "%~1"=="-c" exit /b 0\n'
+        '> "%MARKET_WATCH_TEST_CAPTURE%" echo %CD%^|%~1^|%~2^|%~3^|%~4^|%~5\n'
+        "exit /b 23\n",
+        encoding="utf-8",
+    )
+    outside_cwd = tmp_path / "outside"
+    outside_cwd.mkdir()
+    monkeypatch.setenv("MARKET_WATCH_WORKSPACE_PYTHON", str(fake_python))
+    monkeypatch.setenv("MARKET_WATCH_TEST_CAPTURE", str(capture))
+
+    result = subprocess.run(
+        [powershell, "-NoProfile", "-File", str(copied_script), "--as-of", "2026-07-18"],
+        cwd=outside_cwd,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 23
+    invoked_cwd, *arguments = capture.read_text(encoding="utf-8").strip().split("|")
+    assert Path(invoked_cwd).resolve() == project_root.resolve()
+    assert arguments == ["-m", "market_watch.cli", "run", "--as-of", "2026-07-18"]
