@@ -1,0 +1,30 @@
+# Project Memory
+
+## Durable Decisions
+
+- The report runs Monday through Friday at 09:00 in `America/Halifax`; market holidays produce a simplified report.
+- The eligible universe is NYSE, Nasdaq, and NYSE American common stock/ADR with price at least USD 5 and 20-day average dollar volume at least USD 20 million.
+- The fixed watchlist is `INTC, OUST, MRVL, SYM, GLW, VRT, NVDA, TSM, SPCX, CGNX, IBM, CBRS`.
+- Scoring is exactly 60 quantitative points and 40 fundamentals/events points.
+- The approved HTML direction is dashboard-first, responsive, single-file, and Chinese for end users.
+- Alpha Vantage MCP is connected through OAuth. The free-plan runtime observed 1 request per second and 25 requests per day; runtime responses override this recorded limit.
+- Free bulk data and local cache perform the market-wide screen. Alpha Vantage is reserved for selected candidates and material watchlist changes.
+- Agent Reach and OpenCLI are mandatory verification paths for important facts when their runtime backends are available.
+- Unresolved source conflicts must show both values/statements, sources, timestamps, likely cause, adopted convention, and score/confidence impact.
+
+## Operational Notes
+
+- The repository uses a bundled Git executable when Git is absent from PATH.
+- Some worktree `.venv` launchers have referenced a missing uv-managed interpreter. The bundled workspace Python can be used for verification when needed.
+- Generated reports and caches are untracked under `reports/` and `data/cache/`.
+
+## Security Notes
+
+- Do not store Alpha Vantage API keys or OAuth credentials in this file, project configuration, logs, reports, or Git.
+- Record only where a credential is configured: Alpha Vantage is authorized in Codex MCP OAuth storage.
+
+## Current Status
+
+- Tasks 1 through 7 are implemented and independently reviewed.
+- Task 8 implementation is present and verified but still requires commit and independent review.
+- Task 9, final review, automation creation, and branch integration remain.
