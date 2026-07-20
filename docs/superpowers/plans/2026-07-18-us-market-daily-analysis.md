@@ -1136,7 +1136,7 @@ Run and record results in `docs/operations.md`:
 2. 禁用 Alpha Vantage：生成备用源报告并显示降级横幅。
 3. 构造两个来源不同收盘价：显示“数据矛盾”及负评分影响。
 4. 只提供三只合格候选：报告只显示三只，不补足五只。
-5. 周末运行：生成简版宏观与事件报告。
+5. 周末或 XNYS 休市日：定时自动化跳过，不生成或覆盖报表；显式手工运行可保留 `closed` 简版报告。
 
 Expected: 五个场景均有明确输出路径或可追溯错误，不产生空白 HTML。
 
@@ -1153,7 +1153,7 @@ destination: local
 project: 当前 Stock-market Watchlist 项目
 schedule: 周一至周五 09:00，America/Halifax
 notificationPolicy: all_runs
-prompt: 在当前项目生成 data/cache/daily_report.json，并执行 scripts/run_daily.ps1。先运行 Agent Reach doctor 并按 active_backend 选择验证渠道；用免费批量数据运行证券池过滤和 60 分量化评分，取前 20 名；在每日 25 次预算内串行调用 Alpha Vantage MCP，并用 OpenCLI 与一手来源复核重点事实，形成 40 分基本面与事件评分、三周期分析、五只重点标的和全部固定自选股。daily_report.json 必须通过 market_watch.models.DailyReport 校验。若来源矛盾，必须并列来源、时间戳、差异、采用口径和评分影响。随后验证 HTML 存在、包含生成时间和免责声明；完成后通知用户报告路径，失败时通知具体错误和可恢复步骤。
+prompt: 先将调用时间转换为 America/Halifax 并检查 XNYS 日历；周末或 XNYS 休市日直接跳过，不生成 data/cache/daily_report.json，也不生成或覆盖 HTML。交易日才在当前项目生成 data/cache/daily_report.json，并执行 scripts/run_daily.ps1。先运行 Agent Reach doctor 并按 active_backend 选择验证渠道；用免费批量数据运行证券池过滤和 60 分量化评分，取前 20 名；Alpha Vantage MCP 调用至少间隔一秒且每日不超过 25 次，并用 OpenCLI `yahoo-finance quote SYMBOL -f json` 与一手来源复核重点事实，形成 40 分基本面与事件评分、三周期分析、最多五只非否决重点标的和全部固定自选股。daily_report.json 必须通过 market_watch.models.DailyReport 及发布域校验，旧日期不得改写。若来源矛盾，必须并列真实差异来源、URL、数据与抓取时间、后端、可能原因、采用口径、负评分影响和准确的置信度影响。随后验证 HTML 存在、包含生成时间和免责声明；完成后通知用户报告路径，失败时通知具体错误和可恢复步骤。
 ```
 
 创建后使用 automation view 检查时区、工作日、项目 ID、通知策略和 prompt；不得创建重复自动化。
@@ -1179,4 +1179,4 @@ git commit -m "docs: add operations and acceptance runbook"
 - 报告严格展示 60/40 评分、三周期分析、自选股、数据来源、时间戳、降级和矛盾。
 - Alpha Vantage 调用不超过运行时预算，且无秘密进入 Git、HTML 或日志。
 - Agent Reach 与 OpenCLI 验证路径有审计记录，未解决矛盾可见并影响置信度。
-- Codex 自动化按 Halifax 时区工作日 09:00 激活，并能通过手机通知报告完成或失败。
+- Codex 自动化按 Halifax 时区工作日 09:00 激活，仅在 XNYS 交易日生成报表，周末或休市日跳过，并能通过手机通知完成、跳过或失败。

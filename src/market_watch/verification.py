@@ -68,10 +68,12 @@ class Verifier:
     def compare(self, field: str, evidence: Sequence[Evidence]) -> Conflict | None:
         if len(evidence) < 2 or len({item.value for item in evidence}) == 1:
             return None
+        left = evidence[0]
+        right = next(item for item in evidence[1:] if item.value != left.value)
         return Conflict(
             field=field,
-            left=evidence[0],
-            right=evidence[1],
+            left=left,
+            right=right,
             likely_cause="unresolved source difference",
             score_impact=-0.1,
         )
@@ -143,7 +145,7 @@ class OpenCliYahoo:
             raise OpenCliInvalidSymbol("symbol has an unsafe format")
         if not self.executable.is_file():
             raise OpenCliExecutableMissing("isolated OpenCLI executable is missing")
-        command = [str(self.executable), "yahoo", "quote", normalized, "--json"]
+        command = [str(self.executable), "yahoo-finance", "quote", normalized, "-f", "json"]
         try:
             result = self.runner(command, capture_output=True, text=True, encoding="utf-8", timeout=self.timeout_seconds)
         except subprocess.TimeoutExpired as exc:

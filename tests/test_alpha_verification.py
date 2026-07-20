@@ -4,6 +4,7 @@ import subprocess
 
 import pytest
 
+from market_watch.config import Settings
 from market_watch.models import Evidence
 from market_watch.providers.alpha import AlphaBudget, AlphaBudgetExceeded, check_alpha_response
 from market_watch.verification import (
@@ -39,6 +40,27 @@ def test_alpha_budget_enforces_daily_limit_and_monotonic_interval() -> None:
     budget.reserve()
     with pytest.raises(AlphaBudgetExceeded, match="daily limit"):
         budget.reserve()
+
+
+def test_alpha_budget_defaults_to_provider_interval_and_rejects_limit_above_25() -> None:
+    moments = iter([10.0, 10.5])
+    budget = AlphaBudget(clock=lambda: next(moments), today=lambda: date(2026, 7, 18))
+
+    assert budget.daily_limit == 25
+    assert budget.min_interval_seconds == 1.0
+    budget.reserve()
+    with pytest.raises(AlphaBudgetExceeded, match="minimum interval"):
+        budget.reserve()
+    with pytest.raises(ValueError, match="25"):
+        AlphaBudget(daily_limit=26)
+
+
+def test_alpha_budget_uses_settings_defaults_and_allows_lower_test_limits() -> None:
+    budget = AlphaBudget.from_settings(Settings(alpha_daily_budget=3))
+
+    assert budget.daily_limit == 3
+    assert budget.min_interval_seconds == 1.0
+    assert AlphaBudget(daily_limit=1, min_interval_seconds=0).daily_limit == 1
 
 
 def test_alpha_budget_resets_its_usage_on_a_new_day() -> None:
@@ -80,6 +102,21 @@ def test_verifier_returns_negative_conflict_for_unresolved_difference() -> None:
     assert conflict.field == "close"
     assert conflict.adopted_value is None
     assert conflict.score_impact < 0
+
+
+def test_verifier_uses_the_first_real_difference_when_values_repeat() -> None:
+    conflict = Verifier().compare(
+        "close",
+        [
+            _evidence("100", "source one"),
+            _evidence("100", "source two"),
+            _evidence("101", "source three"),
+        ],
+    )
+
+    assert conflict is not None
+    assert (conflict.left.value, conflict.left.source) == ("100", "source one")
+    assert (conflict.right.value, conflict.right.source) == ("101", "source three")
 
 
 def test_agent_reach_doctor_requires_launcher_and_parses_json(tmp_path: Path) -> None:
@@ -149,10 +186,22 @@ def test_opencli_quote_validates_symbol_and_parses_utf8_json(tmp_path: Path) -> 
 
     def run(args: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
         calls.append(tuple(args))
-        return subprocess.CompletedProcess(args, 0, '{"symbol":"AAPL","name":"美股"}', "")
+        return subprocess.CompletedProcess(
+            args,
+            0,
+            '{"symbol":"AAPL","regularMarketPrice":212.45,"currency":"USD","name":"美股"}',
+            "",
+        )
 
-    assert OpenCliYahoo(command, runner=run).quote("aapl") == {"symbol": "AAPL", "name": "美股"}
-    assert calls[0][0] == str(command)
+    quote = OpenCliYahoo(command, runner=run).quote("aapl")
+
+    assert quote == {
+        "symbol": "AAPL",
+        "regularMarketPrice": 212.45,
+        "currency": "USD",
+        "name": "美股",
+    }
+    assert calls == [(str(command), "yahoo-finance", "quote", "AAPL", "-f", "json")]
     with pytest.raises(OpenCliInvalidSymbol):
         OpenCliYahoo(command, runner=run).quote("AAPL; rm -rf /")
 

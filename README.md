@@ -24,14 +24,17 @@ powershell -NoProfile -File scripts/run_daily.ps1
 
 The command publishes `reports/YYYY-MM-DD/report.html` using the
 `America/Halifax` date. Publication is atomic: a failed or blank candidate does
-not replace a previously valid report. If prepared input or a verifier is
-unavailable, the pipeline publishes a nonblank degraded report that identifies
-the failure without exposing sensitive data.
+not replace a previously valid report. Invalid, stale, or semantically
+inconsistent prepared input fails without replacing an existing report. A
+recoverable provider or verifier outage can publish an explicitly degraded,
+nonblank report that identifies the failure without exposing sensitive data.
 
 ## Operating model
 
 - The schedule is Monday through Friday at 09:00 in `America/Halifax`.
-- US market holidays and weekends produce a simplified macro-and-events report.
+- Scheduled runs skip XNYS market holidays and weekends; they do not publish a
+  simplified scheduled report. Manual `closed` reports remain supported for
+  explicit operational use.
 - The eligible universe is NYSE, Nasdaq, and NYSE American common stock and ADRs;
   it excludes ETFs, funds, preferred shares, warrants, rights, units, OTC
   securities, and other non-common instruments. Minimum price is USD 5.00 and
@@ -45,6 +48,9 @@ the failure without exposing sensitive data.
   from the service takes precedence.
 - When available, Agent Reach and OpenCLI support cross-checking important facts
   against an independent or primary source.
+- Prepared reports declare `normal`, `degraded`, or `closed` publication status.
+  Normal reports require the exact fixed watchlist and complete evidence
+  provenance; all statuses must match the requested date and freshness rules.
 
 Read [the operations runbook](docs/operations.md) before running the daily job or
 creating the local Codex automation.

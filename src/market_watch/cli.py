@@ -9,7 +9,7 @@ from pydantic import ValidationError
 
 from market_watch.config import Settings
 from market_watch.models import DailyReport
-from market_watch.pipeline import run_daily, validate_report_output
+from market_watch.pipeline import ReportPublicationError, run_daily, validate_report_output
 from market_watch.report import _redact_sensitive, _redact_sensitive_data
 
 
@@ -21,7 +21,7 @@ def main() -> None:
     """Publish prepared US market-watch reports."""
 
 
-class PreparedReportError(RuntimeError):
+class PreparedReportError(ReportPublicationError):
     """Prepared JSON is unavailable or violates the automation contract."""
 
 

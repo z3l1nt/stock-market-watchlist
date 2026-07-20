@@ -41,6 +41,32 @@ def test_parser_uses_security_name_to_keep_common_stock_and_adr_eligible() -> No
     ]
 
 
+def test_parser_applies_exclusions_before_common_stock_or_adr_detection() -> None:
+    text = """Symbol|Security Name|ETF|Test Issue
+COMMON|Operating Co. - Class A Common Stock|N|N
+ADR1|Operating ADR Co. - American Depositary Shares|N|N
+WARRANT|Acme Common Stock Warrant|N|N
+RIGHT|Acme Common Stock Subscription Rights|N|N
+UNIT|Acme Common Stock and Warrants Unit|N|N
+PREF|Acme Common Stock Preferred Series A|N|N
+FUND|Acme Common Stock Fund|N|N
+ETF1|Acme Common Stock ETF|Y|N
+TEST|Acme Common Stock|N|Y
+SPAC|Future Acquisition Corp. - Class A Common Stock|N|N
+BLANK|Blank Check Company Common Stock|N|N
+"""
+
+    result = parse_nasdaq_trader(text, exchange="NASDAQ")
+
+    assert result.loc[result["security_type"].isin({"Common Stock", "ADR"}), "symbol"].tolist() == [
+        "COMMON",
+        "ADR1",
+    ]
+    assert result.loc[result["symbol"] == "ETF1", "security_type"].item() == "ETF"
+    excluded = result.loc[~result["symbol"].isin({"COMMON", "ADR1", "ETF1"})]
+    assert set(excluded["security_type"]) == {"Other"}
+
+
 def test_parser_maps_known_exchange_codes_and_marks_unknown_codes_ineligible() -> None:
     text = """ACT Symbol|Security Name|Exchange|ETF\nAMEX|Acme - Common Stock|A|N\nNYSE|Acme - Common Stock|N|N\nARCA|Acme - Common Stock|P|N\nCBOE|Acme - Common Stock|Z|N\nIEX|Acme - Common Stock|V|N\nUNKNOWN|Acme - Common Stock|X|N\n"""
 

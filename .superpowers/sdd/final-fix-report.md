@@ -1,0 +1,124 @@
+# Final Review Fix Report
+
+Date: 2026-07-20
+
+## Outcome
+
+All blocking findings in `final-review-findings.md` were addressed. Scheduled
+automation now evaluates the 09:00 Halifax minute against the XNYS session
+calendar and skips weekends and exchange holidays. Manual reports may still use
+the explicit `closed` status. Publication validates report semantics and
+provenance before rendering, and an invalid candidate cannot replace an existing
+valid report.
+
+## Fixes
+
+- Added pre-publication validation for report date/freshness, market freshness,
+  explicit `normal`/`degraded`/`closed` semantics, focus uniqueness and size,
+  vetoes, stock/score identity, the fixed normal watchlist, evidence provenance,
+  event provenance, and genuine conflicts.
+- Preserved the atomic candidate-render/validate/replace path. Missing,
+  malformed, stale, or semantically invalid prepared JSON now fails without
+  rewriting its date or overwriting a valid report. Recoverable provider and
+  verifier outages retain the explicit degraded path.
+- Corrected OpenCLI to
+  `yahoo-finance quote SYMBOL -f json` and added an exact argv/structured JSON
+  contract test.
+- Excluded ETFs, funds, preferreds, warrants, rights, units, test issues, and
+  blank-check/SPAC identities before common-stock/ADR eligibility.
+- Corrected `100/100/101` conflict grouping and rendered both differing sources'
+  safe URLs, backends, observed/retrieved timestamps, likely cause, adopted
+  convention, score impact, and accurate confidence-impact wording.
+- Enforced Alpha defaults of one second between reservations and at most 25
+  requests per day, including construction from `Settings`.
+- Narrowed trade-directive detection so neutral research phrases such as
+  `competitive position`, `capital allocation`, and Chinese product-allocation
+  language remain valid while actionable trading instructions remain blocked.
+- Updated README, operations/automation guidance, specification, plan, and
+  project memory for the final holiday-skip and publication contracts.
+
+## RED/GREEN Evidence
+
+Each production behavior was introduced after a focused failing test:
+
+- Schedule timezone/minute tests initially failed three cases; calendar fix:
+  `9 passed`.
+- Exact OpenCLI argv test initially observed the old `yahoo quote ... --json`;
+  corrected contract test passed.
+- Mixed security-classification fixture initially admitted eight excluded
+  instruments; provider suite: `13 passed`.
+- `100/100/101` initially selected two equal values; corrected grouping test
+  passed.
+- Conflict UI test initially lacked both source URLs/provenance; report suite:
+  `7 passed` at the behavior-fix checkpoint.
+- Alpha defaults initially used a zero-second interval and lacked
+  `from_settings`; Alpha/verification suite: `19 passed`.
+- Neutral research phrases initially triggered the directive guard; research
+  suite: `13 passed`.
+- Explicit status tests initially lacked the model field and then rejected four
+  missing semantic invariants; model/config and publication tests passed after
+  the fixes.
+- Invalid publication cases initially overwrote or accepted at least one bad
+  candidate (including a case-insensitive duplicate); all non-overwrite cases
+  passed after domain validation.
+- Malformed CLI JSON initially returned success through the degraded path; it
+  now exits nonzero and preserves the known-good report.
+- Scheduled holiday-skip acceptance initially failed against the prior runbook
+  wording; docs and acceptance behavior now agree.
+
+## Final Verification
+
+- Changed-module tests: `104 passed in 2.81s`.
+- Acceptance tests: `8 passed in 1.23s`.
+- Full pytest suite: `121 passed in 2.85s`.
+- Ruff: `All checks passed!` for `ruff check src tests`.
+- `git diff --check`: passed.
+- Representative command-line publication: passed using the real Typer module
+  entry point with a validated prepared report. It returned one absolute path
+  and generated a 49,831-byte single-file HTML report containing the focus name
+  and disclaimer.
+- Mobile contract at the 390px-risk boundary: the focused structural test
+  passed. It verifies the viewport declaration, universal `box-sizing`, the
+  520px mobile breakpoint, table-only horizontal overflow, no page-level hidden
+  overflow, and no JavaScript/CDN/external asset dependency.
+
+## OpenCLI Contract Probe
+
+- `opencli --help` succeeded and listed `yahoo-finance`.
+- `opencli yahoo-finance --help -f yaml` succeeded and described
+  `opencli yahoo-finance quote <symbol> [options]`; JSON is an allowed format.
+- `opencli validate yahoo-finance` passed with one command, zero errors, and
+  zero warnings.
+- Agent Reach `doctor --json` timed out without output in this environment. No
+  live quote was requested, and this report makes no live market-data claim.
+
+## Limitations
+
+Chrome headless could not produce trustworthy 390px screenshot evidence in the
+managed environment: direct file loading returned `ERR_FILE_NOT_FOUND`, and the
+local HTTP capture returned `ERR_CONNECTION_REFUSED`. Those error images were
+discarded. The passing 390px structural contract above is the strongest valid
+available substitute; no failed browser image is included in the commit.
+
+The worktree virtual-environment interpreter points to a missing uv runtime, so
+pytest and the representative CLI were executed with the healthy bundled Python
+runtime while loading the worktree's locked site packages. Ruff's worktree
+executable ran successfully.
+
+No credentials were read, printed, logged, or committed.
+
+## Files and Commit
+
+Changes cover the publication pipeline/models/CLI, calendar, Alpha/free
+providers, research/verifier logic, report template, focused and acceptance
+tests, README, operations, specification, plan, and `MEMORY.md`.
+
+Commit subject: `fix: close final review blockers`. The final SHA is supplied in
+the handoff because embedding a commit's own SHA in its contents is
+self-referential.
+
+## Project Memory
+
+`MEMORY.md` was updated with the durable XNYS scheduled-skip decision, explicit
+publication statuses, non-overwrite behavior, and the rule that old report dates
+are never rewritten to the current date.

@@ -15,6 +15,11 @@ _EXCHANGE_CODES = {
     "V": "IEX",
     "Z": "CBOE BZX",
 }
+_EXCLUDED_NAME_PATTERN = (
+    r"\b(?:WARRANTS?|RIGHTS?|UNITS?|PREFERRED|PREFERENCE|FUNDS?|ETF|"
+    r"NOTES?|BONDS?|DEBENTURES?|BLANK[ -]CHECK|SPAC|SPECIAL PURPOSE ACQUISITION|"
+    r"ACQUISITION\s+(?:CORP(?:ORATION)?|CO(?:MPANY)?|LTD))\b"
+)
 
 
 def parse_nasdaq_trader(text: str, exchange: str) -> pd.DataFrame:
@@ -40,11 +45,20 @@ def parse_nasdaq_trader(text: str, exchange: str) -> pd.DataFrame:
             exchanges = codes.map(lambda code: _EXCHANGE_CODES.get(code, f"UNKNOWN:{code or 'MISSING'}"))
 
         names = raw.get("Security Name", pd.Series("", index=raw.index)).str.upper()
-        is_adr = names.str.contains(r"\bADR\b|AMERICAN DEPOSITARY|DEPOSITARY (?:SHARES|RECEIPTS?)")
-        is_common_stock = names.str.contains("COMMON STOCK")
+        is_etf = raw.get("ETF", pd.Series("N", index=raw.index)).str.strip().str.upper().eq("Y")
+        is_test_issue = (
+            raw.get("Test Issue", pd.Series("N", index=raw.index))
+            .str.strip()
+            .str.upper()
+            .eq("Y")
+        )
+        excluded = is_etf | is_test_issue | names.str.contains(_EXCLUDED_NAME_PATTERN)
+        is_adr = names.str.contains(
+            r"\bADR\b|AMERICAN DEPOSITARY|DEPOSITARY (?:SHARES|RECEIPTS?)"
+        ) & ~excluded
+        is_common_stock = names.str.contains("COMMON STOCK") & ~excluded
         security_type = pd.Series("Other", index=raw.index)
         security_type = security_type.mask(is_common_stock, "Common Stock").mask(is_adr, "ADR")
-        is_etf = raw.get("ETF", pd.Series("N", index=raw.index)).str.strip().str.upper().eq("Y")
         security_type = security_type.mask(is_etf, "ETF")
         return pd.DataFrame(
             {"symbol": symbols, "exchange": exchanges, "security_type": security_type}

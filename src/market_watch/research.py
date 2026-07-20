@@ -8,7 +8,14 @@ from market_watch.models import HorizonView
 
 
 _TRADING_DIRECTIVE = re.compile(
-    r"\b(?:buy|sell|position|allocation|allocate)\b|买入|卖出|加仓|减仓|建仓|清仓|满仓|仓位|配置",
+    r"^\s*(?:buy|sell|allocate)\b"
+    r"|\b(?:buy|sell)\s+(?:the\s+)?(?:shares?|stock|position)\b"
+    r"|\ballocate\s+(?:capital|funds?|\d)"
+    r"|\b(?:increase|reduce|adjust|open|close|build|exit)\s+(?:the\s+)?position\b"
+    r"|\b(?:position|allocation)\s+(?:to|at|of)\s+\d+(?:\.\d+)?%"
+    r"|买入|卖出|加仓|减仓|建仓|清仓|满仓"
+    r"|(?:调整|增加|降低|提高|减少|控制|建立|清空)\s*仓位"
+    r"|仓位\s*(?:提高|降低|至|为)\s*\d|配置\s*\d+(?:\.\d+)?%",
     re.IGNORECASE,
 )
 

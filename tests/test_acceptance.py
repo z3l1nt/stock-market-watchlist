@@ -19,7 +19,7 @@ from market_watch.models import (
 from market_watch.pipeline import run_daily
 
 
-NOW = datetime(2026, 7, 18, 12, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 7, 17, 12, 0, tzinfo=timezone.utc)
 FULL_DISCLAIMER = "不构成投资、交易、税务或法律建议"
 WATCHLIST = (
     "INTC",
@@ -115,7 +115,7 @@ def _report(
             CandidateScore(symbol="FOCUS", quant=45, research=30, confidence=0.8)
         ],
         focus=focus if focus is not None else [_stock("FOCUS")],
-        watchlist=watchlist if watchlist is not None else [_stock("INTC")],
+        watchlist=watchlist if watchlist is not None else [_stock(symbol) for symbol in WATCHLIST],
         degraded_sources=degraded_sources or [],
         market_closed=market_closed,
         closure_reason="Weekend: macro and events only" if market_closed else None,
@@ -226,7 +226,7 @@ def test_acceptance_normal_report_has_a_nonblank_published_html_path(tmp_path: P
         _report(
             candidates=[CandidateScore(symbol="FOCUS", quant=45, research=30, confidence=0.8)],
             focus=[_stock("FOCUS")],
-            watchlist=[_stock("INTC")],
+            watchlist=[_stock(symbol) for symbol in WATCHLIST],
         ),
         as_of=date(2026, 7, 17),
     )
@@ -258,7 +258,7 @@ def test_acceptance_disabled_alpha_vantage_publishes_degraded_html(tmp_path: Pat
 def test_acceptance_conflicting_closes_show_conflict_and_negative_score_impact(tmp_path: Path) -> None:
     left = _evidence("source one", "100.00")
     right = _evidence("source two", "101.00").model_copy(
-        update={"observed_at": datetime(2026, 7, 18, 11, 58, tzinfo=timezone.utc)}
+        update={"observed_at": datetime(2026, 7, 17, 11, 58, tzinfo=timezone.utc)}
     )
     conflict = Conflict(
         field="close",
@@ -280,8 +280,8 @@ def test_acceptance_conflicting_closes_show_conflict_and_negative_score_impact(t
         "source two",
         "100.00",
         "101.00",
-        "2026-07-18 12:00 UTC",
-        "2026-07-18 11:58 UTC",
+        "2026-07-17 12:00 UTC",
+        "2026-07-17 11:58 UTC",
         "fixture timestamp mismatch",
         "Use source one session-close convention",
     ):
@@ -297,7 +297,11 @@ def test_acceptance_three_eligible_candidates_are_not_padded_to_five(tmp_path: P
     focus = [_stock(symbol) for symbol in ("AAA", "BBB", "CCC")]
     _, html = _run(
         tmp_path,
-        _report(candidates=candidates, focus=focus, watchlist=[]),
+        _report(
+            candidates=candidates,
+            focus=focus,
+            watchlist=[_stock(symbol) for symbol in WATCHLIST],
+        ),
         as_of=date(2026, 7, 17),
     )
 
@@ -306,40 +310,20 @@ def test_acceptance_three_eligible_candidates_are_not_padded_to_five(tmp_path: P
     assert focus_symbols == ["AAA", "BBB", "CCC"]
 
 
-def test_acceptance_weekend_publishes_simplified_macro_event_report(tmp_path: Path) -> None:
+def test_acceptance_schedule_and_runbook_skip_weekends_and_xnys_holidays() -> None:
     weekend_at_run_time = datetime(2026, 7, 18, 9, 0, tzinfo=ZoneInfo("America/Halifax"))
-    session_report = _report(
-        candidates=[CandidateScore(symbol="SESSION", quant=45, research=30, confidence=0.8)],
-        focus=[_stock("SESSION")],
-        watchlist=[_stock("INTC")],
+    holiday_at_run_time = datetime(
+        2026,
+        7,
+        3,
+        9,
+        0,
+        30,
+        tzinfo=ZoneInfo("America/Halifax"),
     )
-    assert is_scheduled_run(weekend_at_run_time) is False
-    assert session_report.top_candidates and session_report.focus and session_report.watchlist
-    weekend_report = session_report.model_copy(
-        update={
-            "market_closed": True,
-            "closure_reason": "Weekend: macro and events only",
-            "top_candidates": [],
-            "focus": [],
-            "watchlist": [],
-            "economic_events": [
-                UpcomingEvent(
-                    scheduled_at=NOW,
-                    title="Fixture macro event",
-                    impact="Informational only",
-                    source="fixture calendar",
-                )
-            ],
-        }
-    )
-    target, html = _run(
-        tmp_path,
-        weekend_report,
-        as_of=date(2026, 7, 18),
-    )
+    runbook = Path("docs/operations.md").read_text(encoding="utf-8")
 
-    assert target == tmp_path / "reports" / "2026-07-18" / "report.html"
-    assert "Weekend: macro and events only" in html
-    assert "Fixture macro event" in html
-    assert ">SESSION<" not in html and ">INTC<" not in html
-    assert FULL_DISCLAIMER in html
+    assert is_scheduled_run(weekend_at_run_time) is False
+    assert is_scheduled_run(holiday_at_run_time) is False
+    assert "Scheduled runs skip XNYS holidays and weekends" in runbook
+    assert "publish only the simplified macro-and-events report" not in runbook

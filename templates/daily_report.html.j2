@@ -159,16 +159,20 @@
         <strong>{{ conflict.left.source }} · {{ conflict.left.value }}</strong>
         <time>数据时间 {{ conflict.left.observed_at|datetime }}</time>
         <span>抓取时间 {% if conflict.left.retrieved_at %}{{ conflict.left.retrieved_at|datetime }}{% else %}未记录{% endif %}</span>
+        <span>后端 {{ conflict.left.backend }}</span>
+        {% set left_url = safe_url(conflict.left.url) %}{% if left_url %}<a class="source-url" href="{{ left_url }}" rel="noreferrer noopener">{{ left_url }}</a>{% elif conflict.left.url %}<span>来源 URL 因安全策略已隐藏</span>{% endif %}
       </div>
       <div class="source-reading">
         <strong>{{ conflict.right.source }} · {{ conflict.right.value }}</strong>
         <time>数据时间 {{ conflict.right.observed_at|datetime }}</time>
         <span>抓取时间 {% if conflict.right.retrieved_at %}{{ conflict.right.retrieved_at|datetime }}{% else %}未记录{% endif %}</span>
+        <span>后端 {{ conflict.right.backend }}</span>
+        {% set right_url = safe_url(conflict.right.url) %}{% if right_url %}<a class="source-url" href="{{ right_url }}" rel="noreferrer noopener">{{ right_url }}</a>{% elif conflict.right.url %}<span>来源 URL 因安全策略已隐藏</span>{% endif %}
       </div>
     </div>
     <p class="conflict-meta"><b>可能原因：</b>{{ conflict.likely_cause }}</p>
     <p class="conflict-meta"><b>采用口径：</b>{{ conflict.adopted_value or "暂不采用单一值" }}</p>
-    <p class="conflict-meta"><b>评分影响 {{ conflict.score_impact|number }}</b>；该差异已计入置信度与结论限制。</p>
+    <p class="conflict-meta"><b>评分影响 {{ conflict.score_impact|number }}</b>；<b>置信度影响：</b>未自动调整，结论需保留该冲突限制。</p>
   </div>
   {%- endmacro %}
 

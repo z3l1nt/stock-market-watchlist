@@ -116,6 +116,27 @@ def test_horizons_reject_trading_directives(field: str, observation: str) -> Non
         build_horizons("IBM", **fields, confidence=0.7)
 
 
+@pytest.mark.parametrize(
+    "observation",
+    [
+        "The competitive position improved",
+        "Capital allocation remains disciplined",
+        "产品配置覆盖企业客户与边缘场景",
+    ],
+)
+def test_horizons_allow_neutral_research_language(observation: str) -> None:
+    horizons = build_horizons(
+        "IBM",
+        [observation],
+        ["Valuation elevated"],
+        ["Event risk"],
+        ["Watch earnings estimates"],
+        confidence=0.7,
+    )
+
+    assert horizons[0].positives == [observation]
+
+
 def test_horizons_validate_confidence() -> None:
     with pytest.raises(ValueError, match="confidence"):
         build_horizons(

@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -36,12 +36,22 @@ def test_schedule_rejects_naive_datetime_and_non_nine_am_run() -> None:
     "now",
     [
         datetime(2026, 7, 20, 9, 1, tzinfo=ZoneInfo("America/Halifax")),
-        datetime(2026, 7, 20, 9, 0, 1, tzinfo=ZoneInfo("America/Halifax")),
+    ],
+)
+def test_schedule_rejects_times_outside_nine_am_minute(now: datetime) -> None:
+    assert not is_scheduled_run(now)
+
+
+@pytest.mark.parametrize(
+    "now",
+    [
+        datetime(2026, 7, 20, 12, 0, 59, tzinfo=UTC),
+        datetime(2026, 1, 5, 13, 0, 30, tzinfo=UTC),
         datetime(2026, 7, 20, 9, 0, 0, 1, tzinfo=ZoneInfo("America/Halifax")),
     ],
 )
-def test_schedule_requires_exactly_nine_am(now: datetime) -> None:
-    assert not is_scheduled_run(now)
+def test_schedule_converts_to_halifax_and_accepts_the_full_minute(now: datetime) -> None:
+    assert is_scheduled_run(now)
 
 
 def test_universe_filters_type_price_and_liquidity() -> None:

@@ -100,6 +100,20 @@ class DailyReport(BaseModel):
     earnings_events: list[UpcomingEvent] = Field(default_factory=list)
     company_events: list[UpcomingEvent] = Field(default_factory=list)
     methodology: list[str] = Field(default_factory=list)
+    report_status: Literal["normal", "degraded", "closed"] = "normal"
     market_closed: bool = False
     closure_reason: str | None = None
     major_risks: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def infer_legacy_report_status(cls, data: object) -> object:
+        """Map legacy closure/degradation flags onto the explicit publication status."""
+        if not isinstance(data, dict) or "report_status" in data:
+            return data
+        normalized = dict(data)
+        if normalized.get("market_closed"):
+            normalized["report_status"] = "closed"
+        elif normalized.get("degraded_sources"):
+            normalized["report_status"] = "degraded"
+        return normalized

@@ -118,6 +118,27 @@ def test_new_daily_report_fields_have_backward_compatible_defaults() -> None:
     assert report.major_risks == []
 
 
+def test_daily_report_infers_explicit_publication_status_for_legacy_payloads() -> None:
+    now = datetime(2026, 7, 18, tzinfo=timezone.utc)
+    base = {
+        "generated_at": now,
+        "market": MarketSnapshot(
+            generated_at=now,
+            regime="中性",
+            risk_score=50,
+            metrics={},
+            evidence=[],
+        ),
+        "top_candidates": [],
+        "focus": [],
+        "watchlist": [],
+    }
+
+    assert DailyReport(**base).report_status == "normal"
+    assert DailyReport(**base, degraded_sources=["provider unavailable"]).report_status == "degraded"
+    assert DailyReport(**base, market_closed=True).report_status == "closed"
+
+
 def test_provenance_timestamps_and_event_sources_have_safe_defaults() -> None:
     now = datetime(2026, 7, 18, tzinfo=timezone.utc)
     evidence = Evidence(

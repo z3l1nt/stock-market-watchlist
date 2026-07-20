@@ -230,6 +230,50 @@ def test_html_contains_complete_dashboard_research_and_disclosures(tmp_path: Pat
     assert target.read_bytes().startswith(b"<!doctype html>")
 
 
+def test_conflict_disclosure_preserves_both_provenance_records_and_is_precise(
+    tmp_path: Path,
+) -> None:
+    report = _report()
+    conflict = report.focus[0].conflicts[0]
+    report.focus[0].conflicts[0] = conflict.model_copy(
+        update={
+            "left": conflict.left.model_copy(
+                update={
+                    "url": "https://primary.example.test/quote/NVDA",
+                    "backend": "exchange-feed",
+                }
+            ),
+            "right": conflict.right.model_copy(
+                update={
+                    "url": "https://secondary.example.test/quote/NVDA",
+                    "backend": "opencli-yahoo",
+                }
+            ),
+        }
+    )
+
+    html = render_report(report, TEMPLATE_DIR, tmp_path / "conflict.html").read_text(
+        encoding="utf-8"
+    )
+
+    for phrase in (
+        "https://primary.example.test/quote/NVDA",
+        "https://secondary.example.test/quote/NVDA",
+        "exchange-feed",
+        "opencli-yahoo",
+        "数据时间 2026-07-18 11:45 UTC",
+        "数据时间 2026-07-18 11:40 UTC",
+        "抓取时间 2026-07-18 12:00 UTC",
+        "刷新延迟",
+        "采用纳斯达克同一盘前时点口径：172.40",
+        "评分影响 -2",
+        "置信度影响：",
+        "未自动调整",
+    ):
+        assert phrase in html
+    assert "该差异已计入置信度" not in html
+
+
 def test_untrusted_content_is_escaped_and_sensitive_assignments_are_redacted(
     tmp_path: Path,
 ) -> None:
