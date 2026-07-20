@@ -64,6 +64,11 @@ fundamentals/events. The daily process takes the top 20 quantitative candidates
 into deeper research, reports up to five eligible focus names without padding,
 and includes every fixed watchlist symbol.
 
+The eligible universe is NYSE, Nasdaq, and NYSE American common stock and ADRs.
+Exclude ETFs, funds, preferred shares, warrants, rights, units, OTC securities,
+and other non-common instruments. The minimum price is USD 5.00, and the
+20-day average dollar volume must be at least USD 20,000,000.
+
 ## Alpha Vantage budget
 
 Use Alpha Vantage through Codex MCP OAuth only. Do not add an API key to code,
@@ -113,7 +118,7 @@ any degradation or conflicts; never copy secrets into that record.
 ### Recorded deterministic result
 
 On 2026-07-20, the five local scenarios and the documentation/security checks
-ran successfully: `7 passed in 0.37s`. Their temporary output paths match
+ran successfully: `8 passed in 0.97s`. Their temporary output paths match
 `<pytest-temp>/reports/2026-07-17/report.html` for scenarios 1-4 and
 `<pytest-temp>/reports/2026-07-18/report.html` for the weekend scenario. No live
 network call occurred.
@@ -162,7 +167,7 @@ notificationPolicy: all_runs
 Use this prompt for the automation:
 
 ```text
-Prepare data/cache/daily_report.json and validate it with market_watch.models.DailyReport, then run scripts/run_daily.ps1. Run Agent Reach doctor first and use only nonempty active_backend channels. Use free bulk data for universe filtering and the 60-point quantitative score, retain the top 20, and serialize Alpha Vantage MCP requests within the 25-per-day budget. Cross-check important facts with OpenCLI and a primary source, then produce the 40-point fundamentals/events score, three horizons, up to five eligible focus names, and all fixed watchlist names. For conflicts, show both sources, timestamps, differences, adopted convention, and score or confidence impact. Verify that HTML exists and includes a generated time and 不构成投资建议. Notify the user with the report path on success; on failure, notify the concrete error and recovery step.
+Prepare data/cache/daily_report.json and validate it with market_watch.models.DailyReport, then run scripts/run_daily.ps1. Run Agent Reach doctor first and use only nonempty active_backend channels. Filter only NYSE, Nasdaq, and NYSE American common stock and ADRs; exclude ETFs, funds, preferred shares, warrants, rights, units, OTC securities, and other non-common instruments. Require price at least USD 5.00 and 20-day average dollar volume at least USD 20,000,000. Use free bulk data for universe filtering and the 60-point quantitative score, retain the top 20, and serialize Alpha Vantage MCP requests within the 25-per-day budget. Cross-check important facts with OpenCLI and a primary source, then produce the 40-point fundamentals/events score, three horizons, up to five eligible focus names, and all fixed watchlist names. On market holidays or weekends, publish only the simplified macro-and-events report and do not retain session candidates. For conflicts, show both sources, timestamps, differences, adopted convention, and score or confidence impact. Verify that HTML exists and includes a generated time and 不构成投资建议. Notify the user with the report path on success; on failure, notify the concrete error and recovery step.
 ```
 
 After creation, verify the timezone, Monday-Friday schedule, project identity,

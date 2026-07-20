@@ -32,6 +32,10 @@ the failure without exposing sensitive data.
 
 - The schedule is Monday through Friday at 09:00 in `America/Halifax`.
 - US market holidays and weekends produce a simplified macro-and-events report.
+- The eligible universe is NYSE, Nasdaq, and NYSE American common stock and ADRs;
+  it excludes ETFs, funds, preferred shares, warrants, rights, units, OTC
+  securities, and other non-common instruments. Minimum price is USD 5.00 and
+  20-day average dollar volume is at least USD 20,000,000.
 - The fixed watchlist is `INTC`, `OUST`, `MRVL`, `SYM`, `GLW`, `VRT`, `NVDA`,
   `TSM`, `SPCX`, `CGNX`, `IBM`, and `CBRS`.
 - Candidate scores are exactly 60 points quantitative and 40 points
