@@ -218,3 +218,28 @@ negated research language.
 
 No durable decision changed, so `MEMORY.md` remains unchanged. Commit subject:
 `fix: block ticker trading directives`; final SHA is supplied in the handoff.
+
+## Independent Revalidation — 2026-07-22
+
+The retained feature branch was checked again against every blocking item in
+`final-review-findings.md`. No remaining production-code gap was reproduced.
+
+- Blocking-module tests: `83 passed in 3.29s`.
+- Acceptance tests: `8 passed in 1.43s`.
+- Full pytest suite: `152 passed in 4.03s`.
+- Ruff: `All checks passed!`.
+- Mobile single-file contract: `1 passed in 0.23s`.
+- Real `scripts/run_daily.ps1` publication: exit `0`; generated a 49,831-byte
+  validated single-file HTML report with UTF-8 generation metadata, the full
+  disclaimer, a mobile viewport, and no external script or stylesheet.
+- OpenCLI `validate yahoo-finance`: passed with zero errors and zero warnings.
+- Agent Reach `doctor --json`: completed successfully. Web, RSS, and OpenCLI
+  research channels had active backends; Xueqiu remained unavailable and must
+  continue to be treated as a degraded source.
+- Exact branch whitespace check against the implementation base passed.
+
+Two failed representative-run attempts were validation-harness issues, not
+publication defects: the first mixed Python 3.12 with Python 3.11 native
+packages, and the second retained the fixture's old report date. The successful
+run used the bundled Python with a compatible site bootstrap and a freshly
+dated validated fixture. No credentials were read, printed, logged, or stored.

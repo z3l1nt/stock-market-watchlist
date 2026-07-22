@@ -27,4 +27,8 @@
 ## Current Status
 
 - Tasks 1 through 9 are implemented and independently reviewed.
-- Final review, automation creation, and branch integration remain.
+- All blocking findings in `.superpowers/sdd/final-review-findings.md` are fixed
+  and independently revalidated on 2026-07-22; the feature branch is ready for
+  local integration.
+- Automation creation and branch integration remain. The user chose to retain
+  `feature/us-market-automation` until the final revalidation result is reported.
