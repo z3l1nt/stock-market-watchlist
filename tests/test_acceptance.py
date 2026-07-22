@@ -64,6 +64,7 @@ def _evidence(source: str, value: str) -> Evidence:
         claim="close",
         value=value,
         source=source,
+        url="https://example.test/acceptance-evidence",
         observed_at=NOW,
         retrieved_at=NOW,
         backend="acceptance-fixture",

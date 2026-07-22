@@ -20,7 +20,18 @@ class Conflict(BaseModel):
     right: Evidence
     adopted_value: str | None = None
     likely_cause: str
-    score_impact: float = Field(le=0)
+    score_impact: float = Field(lt=0)
+    confidence_impact: float | None = Field(default=None, lt=0)
+
+    @model_validator(mode="after")
+    def validate_unresolved_contract(self) -> "Conflict":
+        if self.left.value == self.right.value:
+            raise ValueError("conflict values must differ")
+        if not self.likely_cause.strip():
+            raise ValueError("conflict likely_cause must be non-empty")
+        if not (self.adopted_value or "").strip():
+            raise ValueError("conflict adopted_value must be non-empty")
+        return self
 
 
 class CandidateScore(BaseModel):

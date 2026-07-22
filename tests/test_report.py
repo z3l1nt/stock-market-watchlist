@@ -274,6 +274,21 @@ def test_conflict_disclosure_preserves_both_provenance_records_and_is_precise(
     assert "该差异已计入置信度" not in html
 
 
+def test_conflict_disclosure_renders_explicit_negative_confidence_impact(
+    tmp_path: Path,
+) -> None:
+    report = _report()
+    report.focus[0].conflicts[0] = report.focus[0].conflicts[0].model_copy(
+        update={"confidence_impact": -0.15}
+    )
+
+    html = render_report(report, TEMPLATE_DIR, tmp_path / "confidence-impact.html").read_text(
+        encoding="utf-8"
+    )
+
+    assert "置信度影响 -0.15</b>，结论需保留该冲突限制" in html
+
+
 def test_untrusted_content_is_escaped_and_sensitive_assignments_are_redacted(
     tmp_path: Path,
 ) -> None:

@@ -122,3 +122,59 @@ self-referential.
 `MEMORY.md` was updated with the durable XNYS scheduled-skip decision, explicit
 publication statuses, non-overwrite behavior, and the rule that old report dates
 are never rewritten to the current date.
+
+## Residual Contract Fix Wave — 2026-07-22
+
+Two residual publication-boundary findings were fixed after commit `f21227e`.
+
+### Changes
+
+- Moved the narrowed trading-directive expression into the leaf
+  `market_watch.guardrails` module. Both `build_horizons()` and recursive
+  prepared-report publication validation now reuse the same detector, so every
+  string that can reach rendering is checked without a circular import.
+- Strengthened unresolved conflicts to require strictly negative score impact,
+  optional-but-strictly-negative confidence impact, distinct values, nonblank
+  likely cause and adopted convention, complete provenance timestamps/backends,
+  and two safe HTTP(S) source URLs.
+- Explicit negative confidence impact is now rendered when provided; otherwise
+  the report retains the accurate `not automatically adjusted` wording.
+
+### RED/GREEN Evidence
+
+- RED: the real prepared-JSON CLI directive regression and eight invalid
+  conflict variants all published successfully and overwrote the known-good
+  output: `9 failed` for the expected missing-boundary reason.
+- RED: explicit negative confidence-impact rendering was absent: `1 failed`.
+- GREEN: directive rejection, all invalid conflict variants, all three neutral
+  phrases (`competitive position`, `capital allocation`, and `产品配置`), explicit
+  confidence rendering, and the research guard suite: `26 passed in 1.12s`.
+- Integration RED: the stricter model exposed the verifier's missing adopted
+  convention (`2 failed`), then its legacy assertion (`1 failed`). The verifier
+  now records `No source adopted pending resolution`, and the focused changed
+  modules pass: `95 passed in 2.54s`.
+- Acceptance initially exposed one legacy conflict fixture with no source URL;
+  the fixture was made contract-complete without relaxing production validation.
+
+### Final Commands and Results
+
+- Focused changed modules: `95 passed in 2.54s`.
+- Acceptance: `8 passed in 1.32s`.
+- Full pytest: `134 passed in 3.60s`.
+- Ruff: `ruff check src tests` → `All checks passed!`.
+- Representative real Typer-module CLI publication with a valid unresolved
+  conflict: passed, returned one absolute path, and produced a 51,027-byte HTML
+  report containing the disclaimer, adopted convention, and negative score
+  impact.
+- Mobile single-file structural contract: `1 passed in 0.24s`.
+- `git diff --check`: passed before the final report append and is rerun at the
+  staging gate.
+- Chrome was not retried. The previously documented passing mobile structural
+  contract remains the valid 390px substitute because this change only adds
+  conditional text to the existing conflict metadata line.
+
+### Memory and Commit
+
+No new durable project decision was learned, so `MEMORY.md` is unchanged in this
+wave. Commit subject: `fix: enforce publication research contracts`; the final
+SHA is supplied in the handoff.

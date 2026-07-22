@@ -100,7 +100,7 @@ def test_verifier_returns_negative_conflict_for_unresolved_difference() -> None:
 
     assert conflict is not None
     assert conflict.field == "close"
-    assert conflict.adopted_value is None
+    assert conflict.adopted_value == "No source adopted pending resolution"
     assert conflict.score_impact < 0
 
 

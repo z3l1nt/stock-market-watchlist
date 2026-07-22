@@ -12,6 +12,7 @@ from market_watch.cli import PreparedReportError, RuntimeProviders, app
 from market_watch.config import Settings
 from market_watch.models import (
     CandidateScore,
+    Conflict,
     DailyReport,
     Evidence,
     HorizonView,
@@ -110,6 +111,17 @@ def _publication_report() -> DailyReport:
         top_candidates=[focus[0].score],
         focus=focus,
         watchlist=watchlist,
+    )
+
+
+def _publication_conflict() -> Conflict:
+    return Conflict(
+        field="close",
+        left=_publication_evidence("LEFT"),
+        right=_publication_evidence("RIGHT").model_copy(update={"value": "101"}),
+        adopted_value="Use the primary session-close convention",
+        likely_cause="fixture timestamp mismatch",
+        score_impact=-1,
     )
 
 
@@ -482,6 +494,106 @@ def test_cli_invalid_prepared_json_fails_without_replacing_existing_report(
     assert result.exit_code != 0
     assert output.read_text(encoding="utf-8") == "known-good-report"
     assert "malformed JSON" in result.stderr
+
+
+def test_cli_rejects_trading_directive_in_prepared_report_without_overwrite(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    report = _publication_report()
+    horizon = report.focus[0].horizons[0].model_copy(
+        update={"positives": ["Buy the shares now"]}
+    )
+    focus = report.focus[0].model_copy(
+        update={"horizons": [horizon, *report.focus[0].horizons[1:]]}
+    )
+    source = tmp_path / "cache" / "daily_report.json"
+    source.parent.mkdir(parents=True)
+    source.write_text(
+        report.model_copy(update={"focus": [focus]}).model_dump_json(),
+        encoding="utf-8",
+    )
+    output = tmp_path / "reports" / "2026-07-17" / "report.html"
+    output.parent.mkdir(parents=True)
+    output.write_text("known-good-report", encoding="utf-8")
+    monkeypatch.setenv("MARKET_WATCH_OUTPUT_DIR", str(tmp_path / "reports"))
+    monkeypatch.setenv("MARKET_WATCH_CACHE_DIR", str(tmp_path / "cache"))
+
+    result = RUNNER.invoke(app, ["run", "--as-of", "2026-07-17"])
+
+    assert result.exit_code != 0
+    assert "trading directive" in result.stderr
+    assert output.read_text(encoding="utf-8") == "known-good-report"
+
+
+@pytest.mark.parametrize(
+    "invalid_conflict",
+    [
+        {"score_impact": 0},
+        {"left": {"url": None}},
+        {"right": {"url": None}},
+        {"right": {"url": "javascript:alert(1)"}},
+        {"likely_cause": "   "},
+        {"adopted_value": "   "},
+        {"confidence_impact": 0},
+        {"confidence_impact": 0.1},
+    ],
+)
+def test_cli_rejects_incomplete_unresolved_conflict_without_overwrite(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    invalid_conflict: dict[str, object],
+) -> None:
+    report = _publication_report()
+    payload = report.model_dump(mode="json")
+    conflict = _publication_conflict().model_dump(mode="json")
+    for key, value in invalid_conflict.items():
+        if key in {"left", "right"}:
+            conflict[key].update(value)
+        else:
+            conflict[key] = value
+    payload["focus"][0]["conflicts"] = [conflict]
+    source = tmp_path / "cache" / "daily_report.json"
+    source.parent.mkdir(parents=True)
+    source.write_text(json.dumps(payload), encoding="utf-8")
+    output = tmp_path / "reports" / "2026-07-17" / "report.html"
+    output.parent.mkdir(parents=True)
+    output.write_text("known-good-report", encoding="utf-8")
+    monkeypatch.setenv("MARKET_WATCH_OUTPUT_DIR", str(tmp_path / "reports"))
+    monkeypatch.setenv("MARKET_WATCH_CACHE_DIR", str(tmp_path / "cache"))
+
+    result = RUNNER.invoke(app, ["run", "--as-of", "2026-07-17"])
+
+    assert result.exit_code != 0
+    assert output.read_text(encoding="utf-8") == "known-good-report"
+
+
+@pytest.mark.parametrize(
+    "neutral_text",
+    [
+        "The competitive position improved",
+        "Capital allocation remains disciplined",
+        "产品配置覆盖企业客户与边缘场景",
+    ],
+)
+def test_publication_accepts_neutral_research_language(
+    tmp_path: Path,
+    neutral_text: str,
+) -> None:
+    report = _publication_report()
+    horizon = report.focus[0].horizons[0].model_copy(update={"positives": [neutral_text]})
+    focus = report.focus[0].model_copy(
+        update={"horizons": [horizon, *report.focus[0].horizons[1:]]}
+    )
+
+    target = run_daily(
+        Settings(output_dir=tmp_path / "reports"),
+        StaticProviders(report.model_copy(update={"focus": [focus]})),
+        verifier=None,
+        as_of=date(2026, 7, 17),
+    )
+
+    assert neutral_text in target.read_text(encoding="utf-8")
 
 
 def test_cli_exits_nonzero_and_prints_no_path_when_output_is_unrecoverable(

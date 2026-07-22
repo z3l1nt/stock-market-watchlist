@@ -1,23 +1,10 @@
 """Research-sleeve scoring and neutral, multi-horizon research views."""
 
 import math
-import re
 from collections.abc import Sequence
 
+from market_watch.guardrails import contains_trading_directive
 from market_watch.models import HorizonView
-
-
-_TRADING_DIRECTIVE = re.compile(
-    r"^\s*(?:buy|sell|allocate)\b"
-    r"|\b(?:buy|sell)\s+(?:the\s+)?(?:shares?|stock|position)\b"
-    r"|\ballocate\s+(?:capital|funds?|\d)"
-    r"|\b(?:increase|reduce|adjust|open|close|build|exit)\s+(?:the\s+)?position\b"
-    r"|\b(?:position|allocation)\s+(?:to|at|of)\s+\d+(?:\.\d+)?%"
-    r"|买入|卖出|加仓|减仓|建仓|清仓|满仓"
-    r"|(?:调整|增加|降低|提高|减少|控制|建立|清空)\s*仓位"
-    r"|仓位\s*(?:提高|降低|至|为)\s*\d|配置\s*\d+(?:\.\d+)?%",
-    re.IGNORECASE,
-)
 
 
 class ResearchScorer:
@@ -69,7 +56,7 @@ def _copy_observations(observations: Sequence[str], name: str) -> list[str]:
     copied = list(observations)
     if not all(isinstance(item, str) and item.strip() for item in copied):
         raise ValueError(f"{name} must contain non-empty text observations")
-    if any(_TRADING_DIRECTIVE.search(item) for item in copied):
+    if any(contains_trading_directive(item) for item in copied):
         raise ValueError(f"{name} must not contain trading directives")
     return copied
 

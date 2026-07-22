@@ -74,6 +74,7 @@ class Verifier:
             field=field,
             left=left,
             right=right,
+            adopted_value="No source adopted pending resolution",
             likely_cause="unresolved source difference",
             score_impact=-0.1,
         )

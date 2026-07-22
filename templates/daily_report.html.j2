@@ -172,7 +172,7 @@
     </div>
     <p class="conflict-meta"><b>可能原因：</b>{{ conflict.likely_cause }}</p>
     <p class="conflict-meta"><b>采用口径：</b>{{ conflict.adopted_value or "暂不采用单一值" }}</p>
-    <p class="conflict-meta"><b>评分影响 {{ conflict.score_impact|number }}</b>；<b>置信度影响：</b>未自动调整，结论需保留该冲突限制。</p>
+    <p class="conflict-meta"><b>评分影响 {{ conflict.score_impact|number }}</b>；{% if conflict.confidence_impact is not none %}<b>置信度影响 {{ conflict.confidence_impact|number }}</b>{% else %}<b>置信度影响：</b>未自动调整{% endif %}，结论需保留该冲突限制。</p>
   </div>
   {%- endmacro %}
 

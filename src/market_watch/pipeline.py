@@ -11,8 +11,9 @@ from zoneinfo import ZoneInfo
 from pydantic import ValidationError
 
 from market_watch.config import Settings
+from market_watch.guardrails import contains_trading_directive_data
 from market_watch.models import DailyReport, Evidence, MarketSnapshot, StockResearch, UpcomingEvent
-from market_watch.report import _redact_sensitive, render_report
+from market_watch.report import _redact_sensitive, _safe_url, render_report
 
 
 class ReportProviders(Protocol):
@@ -115,6 +116,20 @@ def _validate_stock(stock: StockResearch, label: str, *, require_evidence: bool)
     for index, conflict in enumerate(stock.conflicts):
         if conflict.left.value == conflict.right.value:
             raise ReportPublicationError(f"{label}.conflicts[{index}] has no differing value")
+        if conflict.score_impact >= 0:
+            raise ReportPublicationError(f"{label}.conflicts[{index}] score impact must be negative")
+        if conflict.confidence_impact is not None and conflict.confidence_impact >= 0:
+            raise ReportPublicationError(
+                f"{label}.conflicts[{index}] confidence impact must be negative"
+            )
+        if not conflict.likely_cause.strip() or not (conflict.adopted_value or "").strip():
+            raise ReportPublicationError(
+                f"{label}.conflicts[{index}] requires a cause and adopted convention"
+            )
+        if _safe_url(conflict.left.url) is None or _safe_url(conflict.right.url) is None:
+            raise ReportPublicationError(
+                f"{label}.conflicts[{index}] requires two safe http(s) source URLs"
+            )
         _validate_evidence_provenance(conflict.left, f"{label}.conflicts[{index}].left")
         _validate_evidence_provenance(conflict.right, f"{label}.conflicts[{index}].right")
 
@@ -127,6 +142,8 @@ def validate_report_publication(
     now: datetime,
 ) -> DailyReport:
     """Validate report-domain invariants before any output file is rendered."""
+    if contains_trading_directive_data(report.model_dump(mode="python")):
+        raise ReportPublicationError("prepared report contains a trading directive")
     _require_aware(now, "publication time")
     _require_aware(report.generated_at, "generated_at")
     _require_aware(report.market.generated_at, "market.generated_at")
