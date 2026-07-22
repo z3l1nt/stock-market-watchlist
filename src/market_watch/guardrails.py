@@ -6,7 +6,9 @@ from typing import Any
 
 
 _TRADING_DIRECTIVE = re.compile(
-    r"\b(?:buy|sell)\s+(?:the\s+)?(?:shares?|stock|position)\b"
+    r"(?:^|[.!?;:]\s*)(?:buy|sell)\b(?![-\s]+side\b)"
+    r"\s*(?:[,!:]\s*)?(?:now\b|the\s+(?:shares?|stock|position)\b"
+    r"|[a-z][a-z0-9.-]{0,9}\b(?:\s+(?:shares?|stock|position|now)\b)?)"
     r"|\ballocate\s+(?:capital|funds?|\d)"
     r"|\b(?:increase|reduce|adjust|open|close|build|exit)\s+(?:the\s+)?position\b"
     r"|\b(?:position|allocation)\s+(?:to|at|of)\s+\d+(?:\.\d+)?%"

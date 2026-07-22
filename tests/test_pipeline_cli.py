@@ -496,13 +496,15 @@ def test_cli_invalid_prepared_json_fails_without_replacing_existing_report(
     assert "malformed JSON" in result.stderr
 
 
+@pytest.mark.parametrize("directive", ["Buy the shares now", "Buy NVDA now"])
 def test_cli_rejects_trading_directive_in_prepared_report_without_overwrite(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    directive: str,
 ) -> None:
     report = _publication_report()
     horizon = report.focus[0].horizons[0].model_copy(
-        update={"positives": ["Buy the shares now"]}
+        update={"positives": [directive]}
     )
     focus = report.focus[0].model_copy(
         update={"horizons": [horizon, *report.focus[0].horizons[1:]]}

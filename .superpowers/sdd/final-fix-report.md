@@ -178,3 +178,43 @@ Two residual publication-boundary findings were fixed after commit `f21227e`.
 No new durable project decision was learned, so `MEMORY.md` is unchanged in this
 wave. Commit subject: `fix: enforce publication research contracts`; the final
 SHA is supplied in the handoff.
+
+## Ticker Directive Fix Wave — 2026-07-22
+
+The shared guardrail was extended to cover direct ticker commands without
+blacklisting generic financial vocabulary. It now recognizes buy/sell
+imperatives only at the start of a sentence or explicit clause boundary, with
+objects such as `now`, a ticker-like token, or shares/stock/position. The matcher
+explicitly excludes `buy-side` context and continues to allow descriptive or
+negated research language.
+
+### RED/GREEN Evidence
+
+- RED: table-driven direct-action cases plus the real prepared-JSON ticker CLI
+  regression produced `10 failed, 9 passed`. The failures were the intended
+  missing matches for `Buy now`, ticker commands, case/punctuation variants, and
+  the ticker CLI path; all neutral examples and the existing shares directive
+  retained their expected behavior.
+- GREEN: the same unit/CLI set produced `19 passed in 0.32s`.
+- Focused guardrail/research/pipeline suite: `77 passed in 2.07s`.
+
+### Final Commands and Results
+
+- Acceptance: `8 passed in 1.25s`.
+- Full pytest: `152 passed in 3.45s`.
+- Ruff: `ruff check src tests` → `All checks passed!`.
+- Representative real Typer-module CLI publication containing the neutral
+  phrase `Management allocates capital to R&D`: passed, returned one absolute
+  path, and produced a 49,853-byte HTML report containing the escaped phrase and
+  disclaimer.
+- `AGENTS.md` now ends in exactly one LF byte; its extra EOF blank line was
+  removed.
+- Pre-commit final-tree whitespace gate:
+  `git diff --cached --check b195319` → passed.
+- Exact post-commit branch whitespace gate: `git diff --check b195319..HEAD` is
+  rerun after the commit and reported in the handoff.
+
+### Memory and Commit
+
+No durable decision changed, so `MEMORY.md` remains unchanged. Commit subject:
+`fix: block ticker trading directives`; final SHA is supplied in the handoff.

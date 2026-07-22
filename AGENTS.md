@@ -43,4 +43,3 @@
 - Run targeted tests, the full suite, Ruff, and a representative CLI/report run.
 - For report/UI changes, verify a 390px mobile viewport or the strongest available structural substitute.
 - Update `MEMORY.md` when a durable project decision, correction, or operational constraint is learned. Never store secret values.
-
