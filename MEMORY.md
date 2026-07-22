@@ -28,7 +28,8 @@
 
 - Tasks 1 through 9 are implemented and independently reviewed.
 - All blocking findings in `.superpowers/sdd/final-review-findings.md` are fixed
-  and independently revalidated on 2026-07-22; the feature branch is ready for
-  local integration.
-- Automation creation and branch integration remain. The user chose to retain
-  `feature/us-market-automation` until the final revalidation result is reported.
+  and independently revalidated on 2026-07-22.
+- The verified feature branch was fast-forwarded into `main`; the local feature
+  branch was deleted. `origin` points to the GitHub repository
+  `z3l1nt/stock-market-watchlist`.
+- Automation creation remains.
