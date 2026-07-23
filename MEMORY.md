@@ -18,6 +18,7 @@
 - The repository uses a bundled Git executable when Git is absent from PATH.
 - Some worktree `.venv` launchers have referenced a missing uv-managed interpreter. The bundled workspace Python can be used for verification when needed.
 - Generated reports and caches are untracked under `reports/` and `data/cache/`.
+- At viewports up to 520px, the masthead and market hero row must stack and the risk value must wrap. Verify the rendered document at a true 390px device viewport; Chrome headless `--window-size` alone may retain a 500px layout viewport, so use a device-metrics override and confirm the document scroll width.
 
 ## Security Notes
 

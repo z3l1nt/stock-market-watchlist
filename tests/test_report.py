@@ -453,6 +453,10 @@ def test_mobile_single_file_style_contract(tmp_path: Path) -> None:
     for selector, declarations in re.findall(r"([^{}]+)\{([^{}]*)\}", style.group(1)):
         if selector.strip() in {"html", "body", "html, body", ".page", "*"}:
             assert not re.search(r"overflow(?:-x)?\s*:\s*hidden", declarations)
+    mobile_css = style.group(1).split("@media (max-width: 520px)", 1)[1]
+    assert re.search(r"\.masthead\s*\{[^}]*display:\s*block", mobile_css)
+    assert re.search(r"\.hero-row\s*\{[^}]*display:\s*block", mobile_css)
+    assert re.search(r"\.risk-value\s*\{[^}]*white-space:\s*normal", mobile_css)
 
 
 def test_events_without_provenance_are_visibly_unverified(tmp_path: Path) -> None:
